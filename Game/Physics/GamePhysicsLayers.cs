@@ -10,6 +10,9 @@ internal static class GamePhysicsLayers
     public const uint AllPlayers =
         Player0 | Player1 | Player2 | Player3;
 
+    public const uint BombCollisionMask =
+    Board | AllPlayers | Bomb;
+
     public const uint Board = 1u << 4;
     public const uint Bomb = 1u << 5;
 

@@ -2,9 +2,13 @@
 using Engine.ECS;
 using Engine.ECS.Components;
 using Engine.ECS.Entities;
+using Engine.Physics.Components;
+using Engine.Physics.Materials;
+using Engine.Physics.Shapes;
 using GameProject.Game.Board;
 using GameProject.Game.Bombs;
 using GameProject.Game.Match;
+using GameProject.Game.Physics;
 
 namespace GameProject.Game.Players;
 
@@ -14,6 +18,7 @@ public static class PlayerFactory
         World world,
         BoardDefinition board,
         MatchParticipant participant,
+        int playerSlot,
         Fixed32 movementSpeed)
     {
         ArgumentNullException.ThrowIfNull(world);
@@ -34,7 +39,11 @@ public static class PlayerFactory
 
         var entity = world.CreateEntity();
 
-        world.Add(entity, new PlayerComponent(participant.PlayerId));
+        world.Add(
+            entity,
+            new PlayerComponent(
+                participant.PlayerId,
+                playerSlot));
 
         world.Add(
             entity,
@@ -53,6 +62,30 @@ public static class PlayerFactory
         world.Add(
             entity,
             new WorldTransform2D(position));
+
+        var body = PhysicsBody2D.Dynamic(Fixed32.One);
+        body.GravityScale = Fixed32.Zero;
+
+        world.Add(entity, body);
+
+        var colliderSize = Fixed32.FromRatio(7, 10);
+
+        var collider = new Collider2D(
+            new AabbShape2D(
+                new FixedVector2(colliderSize, colliderSize)));
+
+        collider.CollisionLayer =
+            GamePhysicsLayers.GetPlayerLayer(playerSlot);
+
+        collider.CollisionMask =
+            GamePhysicsLayers.Board |
+            GamePhysicsLayers.Bomb;
+
+        collider.Material = new PhysicsMaterial2D(
+            Fixed32.Zero,
+            Fixed32.Zero);
+
+        world.Add(entity, collider);
 
         return entity;
     }

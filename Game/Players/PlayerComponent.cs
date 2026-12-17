@@ -5,17 +5,21 @@ namespace GameProject.Game.Players;
 public struct PlayerComponent : IDeterministicState
 {
     public int PlayerId { get; }
-
+    public int PlayerSlot { get; }
     public PlayerLifeState LifeState { get; private set; }
 
     public bool IsAlive => LifeState == PlayerLifeState.Alive;
 
-    public PlayerComponent(int playerId)
+    public PlayerComponent(int playerId, int playerSlot)
     {
         if (playerId <= 0)
             throw new ArgumentOutOfRangeException(nameof(playerId));
 
+        if (playerSlot is < 0 or > 3)
+            throw new ArgumentOutOfRangeException(nameof(playerSlot));
+
         PlayerId = playerId;
+        PlayerSlot = playerSlot;
         LifeState = PlayerLifeState.Alive;
     }
 
@@ -32,5 +36,6 @@ public struct PlayerComponent : IDeterministicState
     {
         hasher.AddInt32(PlayerId);
         hasher.AddByte((byte)LifeState);
+        hasher.AddInt32(PlayerSlot);
     }
 }

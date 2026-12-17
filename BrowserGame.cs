@@ -8,6 +8,7 @@ using Engine.ECS.Queries;
 using Engine.Graphics.Commands;
 using Engine.Graphics.Resources;
 using Engine.Input;
+using Engine.Physics;
 using Engine.Runtime;
 using GameProject.Game.Board;
 using GameProject.Game.Bombs;
@@ -114,14 +115,16 @@ internal sealed class BrowserGame : EngineGame
                 world,
                 _session.Board,
                 _session.Match),
-            SystemPhase.FixedUpdate);
+            SystemPhase.FixedUpdate)
+            .Before<PhysicsSystem2D>();
 
         Runtime.Scheduler.Add(
             new BombFuseSystem(
                 world,
                 _session.Match),
             SystemPhase.FixedUpdate)
-            .After<PlayerMovementSystem>();
+            .After<PlayerMovementSystem>()
+            .Before<PhysicsSystem2D>();
 
         Runtime.Scheduler.Add(
             new BombPlacementSystem(
@@ -130,7 +133,8 @@ internal sealed class BrowserGame : EngineGame
                 _session.Match,
                 Fixed32.FromInt(3)),
             SystemPhase.FixedUpdate)
-            .After<BombFuseSystem>();
+            .After<BombFuseSystem>()
+            .After<PhysicsSystem2D>();
 
         Runtime.Scheduler.Add(
             new ExplosionSystem(

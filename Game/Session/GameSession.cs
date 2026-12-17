@@ -71,6 +71,7 @@ public sealed class GameSession
                 ecsWorld,
                 BoardDefinition,
                 participant,
+                i,
                 movementSpeed);
 
             _players.Add(playerId, entity);

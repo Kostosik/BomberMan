@@ -7,7 +7,7 @@ namespace GameProject.Game.Bombs;
 public struct BombComponent : IDeterministicState
 {
     public int OwnerPlayerId { get; private set; }
-
+    public uint OwnerCollisionLayer { get; private set; }
     public BoardCoordinate Cell { get; private set; }
 
     public Fixed32 FuseRemaining { get; private set; }
@@ -20,6 +20,7 @@ public struct BombComponent : IDeterministicState
 
     public BombComponent(
         int ownerPlayerId,
+        uint ownerCollisionLayer,
         BoardCoordinate cell,
         Fixed32 fuseDuration,
         int blastRadius)
@@ -33,11 +34,18 @@ public struct BombComponent : IDeterministicState
         if (blastRadius <= 0)
             throw new ArgumentOutOfRangeException(nameof(blastRadius));
 
+        if (ownerCollisionLayer == 0 ||
+    (ownerCollisionLayer & (ownerCollisionLayer - 1)) != 0)
+        {
+            throw new ArgumentOutOfRangeException(
+                nameof(ownerCollisionLayer));
+        }
+
         OwnerPlayerId = ownerPlayerId;
         Cell = cell;
         FuseRemaining = fuseDuration;
         BlastRadius = blastRadius;
-
+        OwnerCollisionLayer = ownerCollisionLayer;
         OwnerCanLeave = true;
         State = BombState.Armed;
     }
@@ -79,5 +87,6 @@ public struct BombComponent : IDeterministicState
         hasher.AddInt32(BlastRadius);
         hasher.AddBool(OwnerCanLeave);
         hasher.AddByte((byte)State);
+        hasher.AddUInt32(OwnerCollisionLayer);
     }
 }

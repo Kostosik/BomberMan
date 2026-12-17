@@ -3,8 +3,12 @@ using Engine.Core.Systems;
 using Engine.ECS;
 using Engine.ECS.Components;
 using Engine.ECS.Queries;
+using Engine.Physics.Components;
+using Engine.Physics.Materials;
+using Engine.Physics.Shapes;
 using GameProject.Game.Board;
 using GameProject.Game.Match;
+using GameProject.Game.Physics;
 using GameProject.Game.Players;
 
 namespace GameProject.Game.Bombs;
@@ -83,7 +87,8 @@ public sealed class BombPlacementSystem : IFixedUpdateSystem
                 player.PlayerId,
                 cell,
                 loadout.MaxActiveBombs,
-                loadout.BlastRadius));
+                loadout.BlastRadius,
+                GamePhysicsLayers.GetPlayerLayer(player.PlayerSlot)));
         }
 
         foreach (var placement in _pending)
@@ -121,6 +126,7 @@ public sealed class BombPlacementSystem : IFixedUpdateSystem
             entity,
             new BombComponent(
                 placement.PlayerId,
+                placement.OwnerCollisionLayer,
                 placement.Cell,
                 _fuseDuration,
                 placement.BlastRadius));
@@ -128,6 +134,25 @@ public sealed class BombPlacementSystem : IFixedUpdateSystem
         _world.Add(
             entity,
             new WorldTransform2D(worldPosition));
+
+        _world.Add(
+            entity,
+            PhysicsBody2D.Static());
+
+        var collider = new Collider2D(
+            new AabbShape2D(FixedVector2.One));
+
+        collider.CollisionLayer = GamePhysicsLayers.Bomb;
+
+        collider.CollisionMask =
+            GamePhysicsLayers.BombCollisionMask &
+            ~placement.OwnerCollisionLayer;
+
+        collider.Material = new PhysicsMaterial2D(
+            Fixed32.Zero,
+            Fixed32.Zero);
+
+        _world.Add(entity, collider);
     }
 
     private bool HasBombAt(BoardCoordinate cell)
@@ -168,5 +193,5 @@ public sealed class BombPlacementSystem : IFixedUpdateSystem
         int PlayerId,
         BoardCoordinate Cell,
         int MaxActiveBombs,
-        int BlastRadius);
+        int BlastRadius, uint OwnerCollisionLayer);
 }

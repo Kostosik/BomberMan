@@ -2,10 +2,14 @@
 using Engine.Core.Systems;
 using Engine.ECS;
 using Engine.ECS.Components;
+using Engine.ECS.Entities;
 using Engine.ECS.Queries;
+using Engine.Physics.Components;
+using Engine.Physics.Queries;
 using GameProject.Game.Board;
 using GameProject.Game.Bombs;
 using GameProject.Game.Match;
+using GameProject.Game.Physics;
 
 namespace GameProject.Game.Players;
 
@@ -13,25 +17,29 @@ public sealed class PlayerMovementSystem : IFixedUpdateSystem
 {
     private static readonly Fixed32 TurnSnapTolerance =
         Fixed32.FromRatio(1, 5);
-    private readonly MatchState _match;
-    private static readonly Fixed32 MaxSubstep =
-        Fixed32.FromRatio(1, 4);
-
-    private const int CollisionIterations = 16;
 
     private readonly World _world;
+    private readonly MatchState _match;
     private readonly BoardState _board;
+
+    private readonly PhysicsQuery2D _physicsQuery;
 
     private readonly Query<
         PlayerComponent,
         PlayerMovementComponent,
-        WorldTransform2D> _players;
+        WorldTransform2D,
+        PhysicsBody2D> _players;
 
-    private readonly Query<BombComponent> _bombs;
+    private readonly Query<
+        BombComponent,
+        Collider2D> _bombs;
+
+    private readonly List<EntityId> _overlapResults = new();
+
     public PlayerMovementSystem(
-    World world,
-    BoardState board,
-    MatchState match)
+        World world,
+        BoardState board,
+        MatchState match)
     {
         ArgumentNullException.ThrowIfNull(world);
         ArgumentNullException.ThrowIfNull(board);
@@ -41,35 +49,39 @@ public sealed class PlayerMovementSystem : IFixedUpdateSystem
         _board = board;
         _match = match;
 
+        _physicsQuery = new PhysicsQuery2D(world);
+
         _players = world.QueryBuilder()
             .Build<
                 PlayerComponent,
                 PlayerMovementComponent,
-                WorldTransform2D>();
+                WorldTransform2D,
+                PhysicsBody2D>();
 
         _bombs = world.QueryBuilder()
-            .Build<BombComponent>();
+            .Build<
+                BombComponent,
+                Collider2D>();
     }
 
     public void FixedUpdate(FixedSystemContext context)
     {
-        if (_match.Phase != MatchPhase.Running)
-            return;
-
-        var delta = context.Time.Delta;
-
-        if (delta <= Fixed32.Zero)
-            return;
-
         foreach (var item in _players)
         {
             ref var player = ref item.First;
             ref var movement = ref item.Second;
             ref var transform = ref item.Third;
+            ref var body = ref item.Fourth;
 
-            if (!player.IsAlive)
+            if (_match.Phase != MatchPhase.Running ||
+                !player.IsAlive)
             {
                 movement.Direction = PlayerDirection.None;
+                movement.DesiredDirection = PlayerDirection.None;
+
+                body.Velocity = FixedVector2.Zero;
+                body.AngularVelocity = Fixed32.Zero;
+
                 continue;
             }
 
@@ -80,13 +92,17 @@ public sealed class PlayerMovementSystem : IFixedUpdateSystem
                 ref movement,
                 player.PlayerId);
 
-            Move(
-                ref position,
-                movement.Direction,
-                movement.Speed * delta,
-                player.PlayerId);
-
             transform.Position = position;
+
+            body.Velocity =
+                GetDirectionVector(movement.Direction) *
+                movement.Speed;
+
+            // Игрок не должен вращаться от импульсов столкновений.
+            body.AngularVelocity = Fixed32.Zero;
+
+            if (body.Velocity != FixedVector2.Zero)
+                body.WakeUp();
 
             UpdateOwnerBombs(
                 player.PlayerId,
@@ -96,7 +112,8 @@ public sealed class PlayerMovementSystem : IFixedUpdateSystem
 
     private void UpdateDirection(
         ref FixedVector2 position,
-        ref PlayerMovementComponent movement, int playerId)
+        ref PlayerMovementComponent movement,
+        int playerId)
     {
         var desired = movement.DesiredDirection;
         var current = movement.Direction;
@@ -110,9 +127,7 @@ public sealed class PlayerMovementSystem : IFixedUpdateSystem
         if (current == PlayerDirection.None ||
             IsOpposite(current, desired))
         {
-            if (CanEnterNextCell(position, desired))
-                movement.Direction = desired;
-
+            movement.Direction = desired;
             return;
         }
 
@@ -122,251 +137,78 @@ public sealed class PlayerMovementSystem : IFixedUpdateSystem
         if (IsHorizontal(current) == IsHorizontal(desired))
             return;
 
-        // Для поворота нужно выровняться по центру
-        // клетки вдоль текущего направления движения.
-        var alignedPosition = position;
-
-        var coordinate = IsHorizontal(current)
-            ? position.Y
-            : position.X;
-
-        var cellIndex = coordinate.FloorToInt();
-
-        var cellCenter =
-            Fixed32.FromInt(cellIndex) +
-            Fixed32.FromRatio(1, 2);
-
-        if (Fixed32.Abs(coordinate - cellCenter) >
-            TurnSnapTolerance)
-        {
-            return;
-        }
-
-        if (IsHorizontal(current))
-            alignedPosition = alignedPosition.WithY(cellCenter);
-        else
-            alignedPosition = alignedPosition.WithX(cellCenter);
-
-        // Не допускаем коррекцию позиции внутрь препятствия.
-        if (IsBlocked(alignedPosition, playerId))
+        if (!TryAlignToCellCenter(ref position))
             return;
 
-        if (!CanEnterNextCell(alignedPosition, desired))
+        if (!CanEnterNextCell(position, desired, playerId))
             return;
 
-        position = alignedPosition;
         movement.Direction = desired;
     }
 
-    private bool CanEnterNextCell(
-    FixedVector2 position,
-    PlayerDirection direction)
+    private bool TryAlignToCellCenter(
+        ref FixedVector2 position)
     {
-        if (!TryGetBoardCoordinate(position, out var current))
-            return false;
+        var half = Fixed32.FromRatio(1, 2);
 
-        var next = direction switch
-        {
-            PlayerDirection.Up =>
-                new BoardCoordinate(current.X, current.Y - 1),
+        var centerX =
+            Fixed32.FromInt(position.X.FloorToInt()) + half;
 
-            PlayerDirection.Down =>
-                new BoardCoordinate(current.X, current.Y + 1),
+        var centerY =
+            Fixed32.FromInt(position.Y.FloorToInt()) + half;
 
-            PlayerDirection.Left =>
-                new BoardCoordinate(current.X - 1, current.Y),
-
-            PlayerDirection.Right =>
-                new BoardCoordinate(current.X + 1, current.Y),
-
-            _ => current
-        };
-
-        if (!_board.Contains(next) ||
-            _board.GetCell(next) != BoardCellType.Empty)
+        if (Fixed32.Abs(position.X - centerX) > TurnSnapTolerance ||
+            Fixed32.Abs(position.Y - centerY) > TurnSnapTolerance)
         {
             return false;
         }
 
-        return !HasBombAt(next);
+        position = new FixedVector2(centerX, centerY);
+
+        return true;
     }
 
-    private bool TryGetBoardCoordinate(
+    private bool CanEnterNextCell(
         FixedVector2 position,
-        out BoardCoordinate coordinate)
-    {
-        int worldX = position.X.FloorToInt();
-        int worldY = position.Y.FloorToInt();
-
-        // BoardCoordinate использует начало координат сверху,
-        // а мировая система координат — положительную ось Y вверх.
-        coordinate = new BoardCoordinate(
-            worldX,
-            _board.Height - 1 - worldY);
-
-        return _board.Contains(coordinate);
-    }
-
-    private void Move(
-        ref FixedVector2 position,
         PlayerDirection direction,
-        Fixed32 distance,
         int playerId)
     {
-        if (direction == PlayerDirection.None ||
-            distance <= Fixed32.Zero)
+        var targetPosition =
+            position + GetDirectionVector(direction);
+
+        var halfSize = PlayerCollisionShape.HalfSize;
+
+        var extent = new FixedVector2(
+            halfSize,
+            halfSize);
+
+        var bounds = new FixedBounds2(
+            targetPosition - extent,
+            targetPosition + extent);
+
+        _physicsQuery.OverlapBounds(
+            bounds,
+            _overlapResults,
+            GamePhysicsLayers.Board | GamePhysicsLayers.Bomb);
+
+        foreach (var entity in _overlapResults)
         {
-            return;
-        }
-
-        var directionVector = GetDirectionVector(direction);
-
-        var remaining = distance;
-
-        while (remaining > Fixed32.Zero)
-        {
-            // Ограничиваем длину одного шага, чтобы не перескакивать
-            // через препятствия при большой скорости движения.
-            var step = Fixed32.Min(
-                remaining,
-                MaxSubstep);
-
-            var candidate =
-                position + directionVector * step;
-
-            if (!IsBlocked(candidate, playerId))
+            if (_world.Has<BombComponent>(entity))
             {
-                position = candidate;
-                remaining -= step;
-                continue;
-            }
+                ref readonly var bomb =
+                    ref _world.GetReadOnly<BombComponent>(entity);
 
-            // Находим максимально допустимое перемещение
-            // до границы препятствия.
-            var low = Fixed32.Zero;
-            var high = step;
-
-            for (int i = 0; i < CollisionIterations; i++)
-            {
-                var middle =
-                    (low + high) / Fixed32.FromInt(2);
-
-                var testPosition =
-                    position + directionVector * middle;
-
-                if (IsBlocked(testPosition, playerId))
-                    high = middle;
-                else
-                    low = middle;
-            }
-
-            position += directionVector * low;
-            return;
-        }
-    }
-
-    private bool IsBlocked(
-    FixedVector2 position,
-    int playerId)
-    {
-        var left = position.X - PlayerCollisionShape.HalfSize;
-        var right = position.X + PlayerCollisionShape.HalfSize;
-        var bottom = position.Y - PlayerCollisionShape.HalfSize;
-        var top = position.Y + PlayerCollisionShape.HalfSize;
-
-        if (left < Fixed32.Zero ||
-            bottom < Fixed32.Zero ||
-            right > Fixed32.FromInt(_board.Width) ||
-            top > Fixed32.FromInt(_board.Height))
-        {
-            return true;
-        }
-
-        int minX = left.FloorToInt();
-        int maxX = right.FloorToInt();
-
-        int minY = bottom.FloorToInt();
-        int maxY = top.FloorToInt();
-
-        for (int worldY = minY; worldY <= maxY; worldY++)
-        {
-            var tileBottom = Fixed32.FromInt(worldY);
-            var tileTop = tileBottom + Fixed32.One;
-
-            if (top <= tileBottom || bottom >= tileTop)
-                continue;
-
-            int boardY = _board.Height - 1 - worldY;
-
-            for (int x = minX; x <= maxX; x++)
-            {
-                var tileLeft = Fixed32.FromInt(x);
-                var tileRight = tileLeft + Fixed32.One;
-
-                if (right <= tileLeft || left >= tileRight)
+                if (bomb.OwnerPlayerId == playerId &&
+                    bomb.OwnerCanLeave)
+                {
                     continue;
-
-                var coordinate = new BoardCoordinate(x, boardY);
-
-                if (!_board.Contains(coordinate))
-                    return true;
-
-                if (_board.GetCell(coordinate) != BoardCellType.Empty)
-                    return true;
-            }
-        }
-
-        foreach (var item in _bombs)
-        {
-            ref readonly var bomb = ref item.Component;
-
-            if (!OverlapsCell(position, bomb.Cell))
-                continue;
-
-            if (bomb.OwnerPlayerId == playerId &&
-                bomb.OwnerCanLeave)
-            {
-                continue;
+                }
             }
 
-            return true;
+            return false;
         }
 
-        return false;
-    }
-
-    private bool OverlapsCell(
-    FixedVector2 position,
-    BoardCoordinate cell)
-    {
-        var left = position.X - PlayerCollisionShape.HalfSize;
-        var right = position.X + PlayerCollisionShape.HalfSize;
-        var bottom = position.Y - PlayerCollisionShape.HalfSize;
-        var top = position.Y + PlayerCollisionShape.HalfSize;
-
-        var tileLeft = Fixed32.FromInt(cell.X);
-        var tileRight = tileLeft + Fixed32.One;
-
-        var tileBottom = Fixed32.FromInt(
-            _board.Height - 1 - cell.Y);
-
-        var tileTop = tileBottom + Fixed32.One;
-
-        return right > tileLeft &&
-               left < tileRight &&
-               top > tileBottom &&
-               bottom < tileTop;
-    }
-
-    private bool HasBombAt(BoardCoordinate cell)
-    {
-        foreach (var item in _bombs)
-        {
-            if (item.Component.Cell == cell)
-                return true;
-        }
-
-        return false;
+        return true;
     }
 
     private void UpdateOwnerBombs(
@@ -375,7 +217,8 @@ public sealed class PlayerMovementSystem : IFixedUpdateSystem
     {
         foreach (var item in _bombs)
         {
-            ref var bomb = ref item.Component;
+            ref var bomb = ref item.First;
+            ref var collider = ref item.Second;
 
             if (bomb.OwnerPlayerId != playerId ||
                 !bomb.OwnerCanLeave)
@@ -383,8 +226,19 @@ public sealed class PlayerMovementSystem : IFixedUpdateSystem
                 continue;
             }
 
-            if (!OverlapsCell(position, bomb.Cell))
-                bomb.MarkOwnerExited();
+            if (PlayerCollisionShape.OverlapsCell(
+                    position,
+                    bomb.Cell,
+                    _board.Height))
+            {
+                continue;
+            }
+
+            bomb.MarkOwnerExited();
+
+            // Владелец снова начинает сталкиваться со своей бомбой.
+            collider.CollisionMask |=
+                bomb.OwnerCollisionLayer;
         }
     }
 
@@ -420,16 +274,17 @@ public sealed class PlayerMovementSystem : IFixedUpdateSystem
         PlayerDirection first,
         PlayerDirection second)
     {
-        return (first == PlayerDirection.Up &&
-                second == PlayerDirection.Down) ||
+        return
+            (first == PlayerDirection.Up &&
+             second == PlayerDirection.Down) ||
 
-               (first == PlayerDirection.Down &&
-                second == PlayerDirection.Up) ||
+            (first == PlayerDirection.Down &&
+             second == PlayerDirection.Up) ||
 
-               (first == PlayerDirection.Left &&
-                second == PlayerDirection.Right) ||
+            (first == PlayerDirection.Left &&
+             second == PlayerDirection.Right) ||
 
-               (first == PlayerDirection.Right &&
-                second == PlayerDirection.Left);
+            (first == PlayerDirection.Right &&
+             second == PlayerDirection.Left);
     }
 }
