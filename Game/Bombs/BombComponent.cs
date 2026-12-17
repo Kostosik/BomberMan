@@ -1,0 +1,83 @@
+﻿using Engine.Core.Determinism;
+using Engine.Core.Math;
+using GameProject.Game.Board;
+
+namespace GameProject.Game.Bombs;
+
+public struct BombComponent : IDeterministicState
+{
+    public int OwnerPlayerId { get; private set; }
+
+    public BoardCoordinate Cell { get; private set; }
+
+    public Fixed32 FuseRemaining { get; private set; }
+
+    public int BlastRadius { get; private set; }
+
+    public bool OwnerCanLeave { get; private set; }
+
+    public BombState State { get; private set; }
+
+    public BombComponent(
+        int ownerPlayerId,
+        BoardCoordinate cell,
+        Fixed32 fuseDuration,
+        int blastRadius)
+    {
+        if (ownerPlayerId <= 0)
+            throw new ArgumentOutOfRangeException(nameof(ownerPlayerId));
+
+        if (fuseDuration <= Fixed32.Zero)
+            throw new ArgumentOutOfRangeException(nameof(fuseDuration));
+
+        if (blastRadius <= 0)
+            throw new ArgumentOutOfRangeException(nameof(blastRadius));
+
+        OwnerPlayerId = ownerPlayerId;
+        Cell = cell;
+        FuseRemaining = fuseDuration;
+        BlastRadius = blastRadius;
+
+        OwnerCanLeave = true;
+        State = BombState.Armed;
+    }
+
+    public void AdvanceFuse(Fixed32 delta)
+    {
+        if (State != BombState.Armed ||
+            delta <= Fixed32.Zero)
+        {
+            return;
+        }
+
+        FuseRemaining -= delta;
+
+        if (FuseRemaining <= Fixed32.Zero)
+        {
+            FuseRemaining = Fixed32.Zero;
+            State = BombState.DetonationPending;
+        }
+    }
+
+    public void RequestDetonation()
+    {
+        State = BombState.DetonationPending;
+        FuseRemaining = Fixed32.Zero;
+    }
+
+    public void MarkOwnerExited()
+    {
+        OwnerCanLeave = false;
+    }
+
+    public void AddToHash(ref DeterministicStateHasher hasher)
+    {
+        hasher.AddInt32(OwnerPlayerId);
+        hasher.AddInt32(Cell.X);
+        hasher.AddInt32(Cell.Y);
+        hasher.AddFixed32(FuseRemaining);
+        hasher.AddInt32(BlastRadius);
+        hasher.AddBool(OwnerCanLeave);
+        hasher.AddByte((byte)State);
+    }
+}
