@@ -21,10 +21,44 @@ namespace GameProject;
 
 internal sealed class BrowserGame : EngineGame
 {
+    private const int GrassTileCount = 4;
+
+    private const int SolidWallTileIndex = 4;
+    private const int DestructibleBlockTileIndex = 5;
+
+    private const int Player1IdleTileIndex = 6;
+    private const int Player2IdleTileIndex = 7;
+    private const int BombTileIndex = 8;
+
+    private const int Player1WalkATileIndex = 9;
+    private const int Player1WalkBTileIndex = 10;
+
+    private const int Player2WalkATileIndex = 11;
+    private const int Player2WalkBTileIndex = 12;
+
+    private const int BombFlashTileIndex = 13;
+
+    private const int ArenaTileCount = 14;
+
+    private const double PlayerAnimationFrameDuration = 0.14;
+
     private const float TileSize = 48.0f;
+
+    private const int Player1TileIndex = 6;
+    private const int Player2TileIndex = 7;
 
     private const float PlayerSize = 32.0f;
     private const float BombSize = 24.0f;
+
+    // Время анимации каждого игрока.
+    // Это локальное состояние отрисовки, не игровая симуляция.
+    private readonly Dictionary<int, double> _playerAnimationTimes = new();
+
+    // Время последнего Update для визуальных анимаций.
+    private double _frameDeltaSeconds;
+
+    // Общее визуальное время, используемое для анимации фитилей.
+    private double _visualTimeSeconds;
 
     private GameSession _session = null!;
     private BoardPhysicsMap _boardPhysics = null!;
@@ -44,10 +78,6 @@ internal sealed class BrowserGame : EngineGame
     private readonly TextureData _arenaTextureData;
 
     private TextureAtlas _arenaAtlas = null!;
-
-    private TextureHandle _player1Texture;
-    private TextureHandle _player2Texture;
-    private TextureHandle _bombTexture;
 
     public BrowserGame(
         EngineRuntime runtime,
@@ -204,7 +234,7 @@ internal sealed class BrowserGame : EngineGame
             var position = Runtime.EcsWorld
                 .GetReadOnly<WorldTransform2D>(player.Value)
                 .Position;
-
+            _playerAnimationTimes[player.Key] = 0.0;
             _previousPositions[player.Key] = position;
         }
 
@@ -218,6 +248,13 @@ internal sealed class BrowserGame : EngineGame
     {
         if (_session.Match.Phase != MatchPhase.Running)
             return;
+
+        _frameDeltaSeconds = System.Math.Clamp(
+            time.Delta.TotalSeconds,
+            0.0,
+            0.1);
+
+        _visualTimeSeconds += _frameDeltaSeconds;
 
         // Input.Update() уже вызван базовым EngineGame.
         _player1Input.Update();
@@ -251,8 +288,6 @@ internal sealed class BrowserGame : EngineGame
 
     private void CreateTextures()
     {
-        // PNG уже декодирован браузером.
-        // Здесь создаём только графический ресурс движка.
         var arenaTexture =
             Runtime.Services.Graphics.Textures.Create(_arenaTextureData);
 
@@ -264,40 +299,13 @@ internal sealed class BrowserGame : EngineGame
             tileWidth: 24,
             tileHeight: 24);
 
-        if (_arenaAtlas.Count != 6)
+        if (_arenaAtlas.Count != ArenaTileCount)
         {
             throw new InvalidDataException(
-                $"Expected 6 arena tiles, found {_arenaAtlas.Count}.");
+                $"Expected {ArenaTileCount} arena tiles, found {_arenaAtlas.Count}.");
         }
-
-        // Временные текстуры игроков и бомбы пока оставляем.
-        _player1Texture = CreateColorTexture(60, 170, 245);
-        _player2Texture = CreateColorTexture(245, 175, 55);
-        _bombTexture = CreateColorTexture(30, 30, 34);
     }
 
-    private TextureHandle CreateColorTexture(
-        byte red,
-        byte green,
-        byte blue)
-    {
-        var texture = Runtime.Services.Graphics.Textures.Create(
-            new TextureData(
-                1,
-                1,
-                TextureFormat.Rgba8,
-                new byte[]
-                {
-                    red,
-                    green,
-                    blue,
-                    255
-                }));
-
-        _ownedTextures.Add(texture);
-
-        return texture;
-    }
 
     private void ConfigureCamera()
     {
@@ -332,7 +340,7 @@ internal sealed class BrowserGame : EngineGame
                 float bottom = (board.Height - 1 - y) * TileSize;
 
                 // Четыре варианта травы: индексы 0–3.
-                int floorTileIndex = (x * 3 + y * 5) % 4;
+                int floorTileIndex = (x * 3 + y * 5) % GrassTileCount;
 
                 DrawArenaTile(
                     floorTileIndex,
@@ -345,17 +353,16 @@ internal sealed class BrowserGame : EngineGame
                 if (cell == BoardCellType.Solid)
                 {
                     DrawArenaTile(
-                        4,
+                        SolidWallTileIndex,
                         left,
                         bottom,
                         TileSize,
                         TileSize);
                 }
-                // Деревянный ящик: индекс 5.
                 else if (cell == BoardCellType.Destructible)
                 {
                     DrawArenaTile(
-                        5,
+                        DestructibleBlockTileIndex,
                         left,
                         bottom,
                         TileSize,
@@ -395,8 +402,25 @@ internal sealed class BrowserGame : EngineGame
                 (_session.Board.Height - bomb.Cell.Y - 0.5f)
                 * TileSize;
 
-            DrawRectangle(
-                _bombTexture,
+            float remainingFuse = bomb.FuseRemaining.ToFloat();
+
+            // По мере приближения взрыва учащаем мигание.
+            double flashInterval = remainingFuse switch
+            {
+                > 2.0f => 0.45,
+                > 1.0f => 0.20,
+                _ => 0.08
+            };
+
+            bool isFlashing =
+                ((long)(_visualTimeSeconds / flashInterval) & 1L) != 0;
+
+            int tileIndex = isFlashing
+                ? BombFlashTileIndex
+                : BombTileIndex;
+
+            DrawArenaTile(
+                tileIndex,
                 centerX - BombSize * 0.5f,
                 centerY - BombSize * 0.5f,
                 BombSize,
@@ -444,12 +468,55 @@ internal sealed class BrowserGame : EngineGame
             float centerX = position.X.ToFloat() * TileSize;
             float centerY = position.Y.ToFloat() * TileSize;
 
-            var texture = player.Key == 1
-                ? _player1Texture
-                : _player2Texture;
+            // Определяем фактическое перемещение.
+            // DesiredDirection здесь не подходит: игрок может упираться в стену.
+            bool isMoving =
+                current.X != previous.X ||
+                current.Y != previous.Y;
 
-            DrawRectangle(
-                texture,
+            int tileIndex;
+
+            if (!isMoving)
+            {
+                // Стоим — возвращаемся к спокойной позе.
+                _playerAnimationTimes[player.Key] = 0.0;
+
+                tileIndex = player.Key == 1
+                    ? Player1IdleTileIndex
+                    : Player2IdleTileIndex;
+            }
+            else
+            {
+                // Персонаж действительно переместился.
+                double animationTime =
+                    _playerAnimationTimes.TryGetValue(
+                        player.Key,
+                        out var elapsed)
+                            ? elapsed + _frameDeltaSeconds
+                            : _frameDeltaSeconds;
+
+                _playerAnimationTimes[player.Key] = animationTime;
+
+                // Переключаем два кадра ходьбы.
+                int animationFrame =
+                    (int)(animationTime / PlayerAnimationFrameDuration) % 2;
+
+                if (player.Key == 1)
+                {
+                    tileIndex = animationFrame == 0
+                        ? Player1WalkATileIndex
+                        : Player1WalkBTileIndex;
+                }
+                else
+                {
+                    tileIndex = animationFrame == 0
+                        ? Player2WalkATileIndex
+                        : Player2WalkBTileIndex;
+                }
+            }
+
+            DrawArenaTile(
+                tileIndex,
                 centerX - PlayerSize * 0.5f,
                 centerY - PlayerSize * 0.5f,
                 PlayerSize,
@@ -478,7 +545,7 @@ internal sealed class BrowserGame : EngineGame
             subscription.Dispose();
 
         _commandSubscriptions.Clear();
-
+        _playerAnimationTimes.Clear();
         foreach (var texture in _ownedTextures)
         {
             if (texture.IsValid)
