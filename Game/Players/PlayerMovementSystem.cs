@@ -10,9 +10,6 @@ namespace GameProject.Game.Players;
 
 public sealed class PlayerMovementSystem : IFixedUpdateSystem
 {
-    private static readonly Fixed32 PlayerHalfSize =
-        Fixed32.FromRatio(7, 20);
-
     private static readonly Fixed32 TurnSnapTolerance =
         Fixed32.FromRatio(1, 5);
 
@@ -125,8 +122,8 @@ public sealed class PlayerMovementSystem : IFixedUpdateSystem
         var alignedPosition = position;
 
         var coordinate = IsHorizontal(current)
-            ? position.X
-            : position.Y;
+            ? position.Y
+            : position.X;
 
         var cellIndex = coordinate.FloorToInt();
 
@@ -141,12 +138,12 @@ public sealed class PlayerMovementSystem : IFixedUpdateSystem
         }
 
         if (IsHorizontal(current))
-            alignedPosition = alignedPosition.WithX(cellCenter);
-        else
             alignedPosition = alignedPosition.WithY(cellCenter);
+        else
+            alignedPosition = alignedPosition.WithX(cellCenter);
 
         // Не допускаем коррекцию позиции внутрь препятствия.
-        if (IsBlocked(alignedPosition))
+        if (IsBlocked(alignedPosition, playerId))
             return;
 
         if (!CanEnterNextCell(alignedPosition, desired))
@@ -158,8 +155,7 @@ public sealed class PlayerMovementSystem : IFixedUpdateSystem
 
     private bool CanEnterNextCell(
     FixedVector2 position,
-    PlayerDirection direction,
-    int playerId)
+    PlayerDirection direction)
     {
         if (!TryGetBoardCoordinate(position, out var current))
             return false;
@@ -209,7 +205,8 @@ public sealed class PlayerMovementSystem : IFixedUpdateSystem
     private void Move(
         ref FixedVector2 position,
         PlayerDirection direction,
-        Fixed32 distance)
+        Fixed32 distance,
+        int playerId)
     {
         if (direction == PlayerDirection.None ||
             distance <= Fixed32.Zero)
@@ -232,7 +229,7 @@ public sealed class PlayerMovementSystem : IFixedUpdateSystem
             var candidate =
                 position + directionVector * step;
 
-            if (!IsBlocked(candidate))
+            if (!IsBlocked(candidate, playerId))
             {
                 position = candidate;
                 remaining -= step;
@@ -252,7 +249,7 @@ public sealed class PlayerMovementSystem : IFixedUpdateSystem
                 var testPosition =
                     position + directionVector * middle;
 
-                if (IsBlocked(testPosition))
+                if (IsBlocked(testPosition, playerId))
                     high = middle;
                 else
                     low = middle;
@@ -267,10 +264,10 @@ public sealed class PlayerMovementSystem : IFixedUpdateSystem
     FixedVector2 position,
     int playerId)
     {
-        var left = position.X - PlayerHalfSize;
-        var right = position.X + PlayerHalfSize;
-        var bottom = position.Y - PlayerHalfSize;
-        var top = position.Y + PlayerHalfSize;
+        var left = position.X - PlayerCollisionShape.HalfSize;
+        var right = position.X + PlayerCollisionShape.HalfSize;
+        var bottom = position.Y - PlayerCollisionShape.HalfSize;
+        var top = position.Y + PlayerCollisionShape.HalfSize;
 
         if (left < Fixed32.Zero ||
             bottom < Fixed32.Zero ||
@@ -337,10 +334,10 @@ public sealed class PlayerMovementSystem : IFixedUpdateSystem
     FixedVector2 position,
     BoardCoordinate cell)
     {
-        var left = position.X - PlayerHalfSize;
-        var right = position.X + PlayerHalfSize;
-        var bottom = position.Y - PlayerHalfSize;
-        var top = position.Y + PlayerHalfSize;
+        var left = position.X - PlayerCollisionShape.HalfSize;
+        var right = position.X + PlayerCollisionShape.HalfSize;
+        var bottom = position.Y - PlayerCollisionShape.HalfSize;
+        var top = position.Y + PlayerCollisionShape.HalfSize;
 
         var tileLeft = Fixed32.FromInt(cell.X);
         var tileRight = tileLeft + Fixed32.One;

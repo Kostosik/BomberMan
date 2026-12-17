@@ -35,17 +35,19 @@ public sealed class PlayerInputController
 
     public void Update()
     {
+        if (_input.IsPressed(_actions.PlaceBomb))
+        {
+            _simulation.Submit(
+                new PlaceBombCommand(_playerId));
+        }
+
         var direction = _actions.ReadDirection(
             _input,
             _lastDirection);
 
         if (direction == _lastDirection)
             return;
-        if (_input.IsPressed(_actions.PlaceBomb))
-        {
-            _simulation.Submit(
-                new PlaceBombCommand(_playerId));
-        }
+
         _simulation.Submit(
             new MovePlayerCommand(
                 _playerId,
