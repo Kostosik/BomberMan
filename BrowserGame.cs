@@ -41,17 +41,22 @@ internal sealed class BrowserGame : EngineGame
     private readonly List<CommandHandlerSubscription> _commandSubscriptions = new();
 
     private readonly List<TextureHandle> _ownedTextures = new();
+    private readonly TextureData _arenaTextureData;
 
-    private TextureHandle _floorTexture;
-    private TextureHandle _wallTexture;
-    private TextureHandle _blockTexture;
+    private TextureAtlas _arenaAtlas = null!;
+
     private TextureHandle _player1Texture;
     private TextureHandle _player2Texture;
     private TextureHandle _bombTexture;
 
-    public BrowserGame(EngineRuntime runtime)
+    public BrowserGame(
+        EngineRuntime runtime,
+        TextureData arenaTextureData)
         : base(runtime)
     {
+        ArgumentNullException.ThrowIfNull(arenaTextureData);
+
+        _arenaTextureData = arenaTextureData;
     }
 
     protected override void ConfigureRuntime()
@@ -246,13 +251,28 @@ internal sealed class BrowserGame : EngineGame
 
     private void CreateTextures()
     {
-        _floorTexture = CreateColorTexture(45, 55, 62);
-        _wallTexture = CreateColorTexture(105, 112, 120);
-        _blockTexture = CreateColorTexture(160, 105, 62);
+        // PNG уже декодирован браузером.
+        // Здесь создаём только графический ресурс движка.
+        var arenaTexture =
+            Runtime.Services.Graphics.Textures.Create(_arenaTextureData);
 
+        _ownedTextures.Add(arenaTexture);
+
+        _arenaAtlas = new TextureAtlas(
+            arenaTexture,
+            _arenaTextureData.Description,
+            tileWidth: 24,
+            tileHeight: 24);
+
+        if (_arenaAtlas.Count != 6)
+        {
+            throw new InvalidDataException(
+                $"Expected 6 arena tiles, found {_arenaAtlas.Count}.");
+        }
+
+        // Временные текстуры игроков и бомбы пока оставляем.
         _player1Texture = CreateColorTexture(60, 170, 245);
         _player2Texture = CreateColorTexture(245, 175, 55);
-
         _bombTexture = CreateColorTexture(30, 30, 34);
     }
 
@@ -306,38 +326,60 @@ internal sealed class BrowserGame : EngineGame
             for (int x = 0; x < board.Width; x++)
             {
                 var cell = board.GetCell(
-                    new GameProject.Game.Board.BoardCoordinate(x, y));
+                    new BoardCoordinate(x, y));
 
                 float left = x * TileSize;
                 float bottom = (board.Height - 1 - y) * TileSize;
 
-                DrawRectangle(
-                    _floorTexture,
+                // Четыре варианта травы: индексы 0–3.
+                int floorTileIndex = (x * 3 + y * 5) % 4;
+
+                DrawArenaTile(
+                    floorTileIndex,
                     left,
                     bottom,
                     TileSize,
                     TileSize);
 
-                if (cell == GameProject.Game.Board.BoardCellType.Solid)
+                // Каменная стена: индекс 4.
+                if (cell == BoardCellType.Solid)
                 {
-                    DrawRectangle(
-                        _wallTexture,
-                        left + 2,
-                        bottom + 2,
-                        TileSize - 4,
-                        TileSize - 4);
+                    DrawArenaTile(
+                        4,
+                        left,
+                        bottom,
+                        TileSize,
+                        TileSize);
                 }
-                else if (cell == GameProject.Game.Board.BoardCellType.Destructible)
+                // Деревянный ящик: индекс 5.
+                else if (cell == BoardCellType.Destructible)
                 {
-                    DrawRectangle(
-                        _blockTexture,
-                        left + 2,
-                        bottom + 2,
-                        TileSize - 4,
-                        TileSize - 4);
+                    DrawArenaTile(
+                        5,
+                        left,
+                        bottom,
+                        TileSize,
+                        TileSize);
                 }
             }
         }
+    }
+
+    private void DrawArenaTile(
+    int tileIndex,
+    float x,
+    float y,
+    float width,
+    float height)
+    {
+        var region = _arenaAtlas.GetRegion(tileIndex);
+
+        Runtime.Services.Graphics.Submit(
+            new DrawWorldTextureData(
+                _arenaAtlas.Texture,
+                new Vector2(x, y),
+                new Vector2(width, height),
+                region.UV));
     }
 
     private void RenderBombs()

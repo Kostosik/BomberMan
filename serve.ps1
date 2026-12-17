@@ -38,6 +38,22 @@ if (-not (Test-Path -LiteralPath $site -PathType Container)) {
     throw "Published wwwroot not found: $site"
 }
 
+# Copy published game assets into the HTTP server root.
+$publishRoot = Split-Path -Parent $site
+$publishAssets = Join-Path $publishRoot "Assets"
+$siteAssets = Join-Path $site "Assets"
+
+if (-not (Test-Path -LiteralPath $publishAssets -PathType Container)) {
+    throw "Published game assets not found: $publishAssets"
+}
+
+New-Item -ItemType Directory -Path $siteAssets -Force | Out-Null
+
+Get-ChildItem -LiteralPath $publishAssets -Force |
+    Copy-Item -Destination $siteAssets -Recurse -Force
+
+Write-Host "Game assets copied into wwwroot." -ForegroundColor Green
+
 $requiredFiles = @(
     "index.html",
     "main.js",

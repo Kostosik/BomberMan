@@ -7,7 +7,7 @@ const errorOutput = document.getElementById("error-output");
 
 let browserEntryPoint = null;
 let runtimePromise = null;
-
+let arenaTextureLoaded = false;
 let animationFrameId = 0;
 let running = false;
 let previousTimestamp = null;
@@ -48,6 +48,72 @@ async function getBrowserEntryPoint() {
     return runtimePromise;
 }
 
+async function loadArenaTexture(entryPoint) {
+    if (arenaTextureLoaded) {
+        return;
+    }
+
+    const response = await fetch(
+        "./Assets/Textures/Arena/arena.png");
+
+    if (!response.ok) {
+        throw new Error(
+            `Failed to load arena texture: ${response.status}`);
+    }
+
+    const blob = await response.blob();
+    const bitmap = await createImageBitmap(blob);
+
+    try {
+        // Используем отдельный Canvas 2D.
+        // Основной игровой canvas с WebGL не затрагиваем.
+        const canvas = document.createElement("canvas");
+
+        canvas.width = bitmap.width;
+        canvas.height = bitmap.height;
+
+        const context = canvas.getContext(
+            "2d",
+            { willReadFrequently: true });
+
+        if (!context) {
+            throw new Error(
+                "Could not create 2D canvas context.");
+        }
+
+        context.drawImage(bitmap, 0, 0);
+
+        // Браузер уже декодировал PNG.
+        // Получаем готовые RGBA-пиксели.
+        const pixels = context.getImageData(
+            0,
+            0,
+            bitmap.width,
+            bitmap.height).data;
+
+        // Преобразуем RGBA в Base64 для передачи в C#.
+        let binary = "";
+        const chunkSize = 0x4000;
+
+        for (let offset = 0; offset < pixels.length; offset += chunkSize) {
+            const chunk = pixels.subarray(
+                offset,
+                offset + chunkSize);
+
+            binary += String.fromCharCode(...chunk);
+        }
+
+        entryPoint.RegisterArenaTexture(
+            bitmap.width,
+            bitmap.height,
+            btoa(binary));
+
+        arenaTextureLoaded = true;
+    }
+    finally {
+        bitmap.close();
+    }
+}
 function stopAnimationLoop() {
     running = false;
     previousTimestamp = null;
@@ -126,6 +192,8 @@ async function startGame() {
     try {
         browserEntryPoint ??=
             await getBrowserEntryPoint();
+
+        await loadArenaTexture(browserEntryPoint);
 
         await browserEntryPoint.StartAsync();
 

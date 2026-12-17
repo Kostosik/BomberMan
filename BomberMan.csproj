@@ -1,4 +1,4 @@
-<Project Sdk="Microsoft.NET.Sdk.WebAssembly">
+﻿<Project Sdk="Microsoft.NET.Sdk.WebAssembly">
   <PropertyGroup>
     <TargetFramework>net8.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
@@ -38,9 +38,29 @@
     <_VibeEngineAssembly Include="Engine\StbiSharp.dll" />
   </ItemGroup>
 
-  <ItemGroup>
-    <Reference Include="@(_VibeEngineAssembly->'%(FullPath)')">
-      <Private>true</Private>
-    </Reference>
-  </ItemGroup>
+	<ItemGroup>
+		<Reference Include="@(_VibeEngineAssembly->'%(FullPath)')">
+			<Private>true</Private>
+		</Reference>
+	</ItemGroup>
+
+	<ItemGroup>
+	  <None Update="Assets\Textures\Arena\arena.png">
+	    <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+	  </None>
+	</ItemGroup>
+
+	<Target Name="CopyGameAssetsToPublishDirectory" AfterTargets="Publish">
+
+		<ItemGroup>
+			<_BomberManGameAsset Include="$(MSBuildProjectDirectory)\wwwroot\Assets\**\*" />
+		</ItemGroup>
+
+		<MakeDir Directories="@(_BomberManGameAsset->'$(PublishDir)wwwroot\Assets\%(RecursiveDir)')" />
+
+		<Copy SourceFiles="@(_BomberManGameAsset)" DestinationFiles="@(_BomberManGameAsset->'$(PublishDir)wwwroot\Assets\%(RecursiveDir)%(Filename)%(Extension)')" SkipUnchangedFiles="true" />
+
+		<Message Importance="High" Text="BomberMan game assets copied to $(PublishDir)wwwroot\Assets" />
+
+	</Target>
 </Project>
