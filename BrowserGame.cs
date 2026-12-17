@@ -62,11 +62,10 @@ internal sealed class BrowserGame : EngineGame
 
     private GameSession _session = null!;
     private BoardPhysicsMap _boardPhysics = null!;
-    private PlayerInputActions _player1Actions = null!;
-    private PlayerInputActions _player2Actions = null!;
+    private readonly List<(int PlayerId, PlayerInputActions Actions)>
+        _playerActions = new();
 
-    private PlayerInputController _player1Input = null!;
-    private PlayerInputController _player2Input = null!;
+    private readonly List<PlayerInputController> _playerInputs = new();
 
     private ReadOnlyQuery<BombComponent> _bombs;
 
@@ -96,7 +95,7 @@ internal sealed class BrowserGame : EngineGame
         // Создаём начальное игровое состояние до Runtime.Initialize().
         _session = new GameSession(
             world,
-            [1, 2],
+            [1, 2, 3, 4],
             Fixed32.FromInt(4));
 
         _boardPhysics = new BoardPhysicsMap(
@@ -109,23 +108,34 @@ internal sealed class BrowserGame : EngineGame
         Runtime.Simulation.RegisterDeterministicState(_session.Match);
 
         // Привязки локальных игроков.
-        _player1Actions = new PlayerInputActions(
-            1,
-            InputActions,
-            "Keyboard.W",
-            "Keyboard.S",
-            "Keyboard.A",
-            "Keyboard.D",
-            "Keyboard.Space");
+        var playerBindings = new[]
+        {
+            (PlayerId: 1, Up: "Keyboard.W", Down: "Keyboard.S",
+                Left: "Keyboard.A", Right: "Keyboard.D", Bomb: "Keyboard.Space"),
 
-        _player2Actions = new PlayerInputActions(
-            2,
-            InputActions,
-            "Keyboard.Up",
-            "Keyboard.Down",
-            "Keyboard.Left",
-            "Keyboard.Right",
-            "Keyboard.Enter");
+            (PlayerId: 2, Up: "Keyboard.Up", Down: "Keyboard.Down",
+                Left: "Keyboard.Left", Right: "Keyboard.Right", Bomb: "Keyboard.Enter"),
+
+            (PlayerId: 3, Up: "Keyboard.T", Down: "Keyboard.G",
+                Left: "Keyboard.F", Right: "Keyboard.H", Bomb: "Keyboard.R"),
+
+            (PlayerId: 4, Up: "Keyboard.I", Down: "Keyboard.K",
+                Left: "Keyboard.J", Right: "Keyboard.L", Bomb: "Keyboard.P")
+        };
+
+        foreach (var binding in playerBindings)
+        {
+            var actions = new PlayerInputActions(
+                binding.PlayerId,
+                InputActions,
+                binding.Up,
+                binding.Down,
+                binding.Left,
+                binding.Right,
+                binding.Bomb);
+
+            _playerActions.Add((binding.PlayerId, actions));
+        }
 
         // Обработчики команд регистрируются до запуска Simulation.
         _commandSubscriptions.Add(
@@ -213,17 +223,15 @@ internal sealed class BrowserGame : EngineGame
 
     protected override void OnInitialize()
     {
-        _player1Input = new PlayerInputController(
-            1,
-            Runtime.Services.Input,
-            Runtime.Simulation,
-            _player1Actions);
-
-        _player2Input = new PlayerInputController(
-            2,
-            Runtime.Services.Input,
-            Runtime.Simulation,
-            _player2Actions);
+        foreach (var binding in _playerActions)
+        {
+            _playerInputs.Add(
+                new PlayerInputController(
+                    binding.PlayerId,
+                    Runtime.Services.Input,
+                    Runtime.Simulation,
+                    binding.Actions));
+        }
 
         CreateTextures();
         ConfigureCamera();
@@ -257,8 +265,8 @@ internal sealed class BrowserGame : EngineGame
         _visualTimeSeconds += _frameDeltaSeconds;
 
         // Input.Update() уже вызван базовым EngineGame.
-        _player1Input.Update();
-        _player2Input.Update();
+        foreach (var input in _playerInputs)
+            input.Update();
     }
 
     protected override void OnFixedUpdate(SimulationTime time)
