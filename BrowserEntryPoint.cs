@@ -13,24 +13,50 @@ public static partial class BrowserEntryPoint
     private static BrowserGameHostSession? _session;
     private static bool _starting;
     private static TextureData? _arenaTextureData;
-
+    private static TextureData? _players34TextureData;
     [JSExport]
     public static void RegisterArenaTexture(
         int width,
         int height,
         string base64Rgba)
     {
+        _arenaTextureData = CreateTextureData(
+            width,
+            height,
+            base64Rgba,
+            "Arena");
+    }
+
+    [JSExport]
+    public static void RegisterPlayers34Texture(
+    int width,
+    int height,
+    string base64Rgba)
+    {
+        _players34TextureData = CreateTextureData(
+            width,
+            height,
+            base64Rgba,
+            "Players 3-4");
+    }
+
+    private static TextureData CreateTextureData(
+    int width,
+    int height,
+    string base64Rgba,
+    string textureName)
+    {
         if (width <= 0 || height <= 0)
         {
             throw new ArgumentOutOfRangeException(
                 nameof(width),
-                "Arena texture dimensions must be positive.");
+                $"{textureName} texture dimensions must be positive.");
         }
 
         if (string.IsNullOrWhiteSpace(base64Rgba))
         {
             throw new ArgumentException(
-                "Arena texture data is empty.",
+                $"{textureName} texture data is empty.",
                 nameof(base64Rgba));
         }
 
@@ -41,7 +67,8 @@ public static partial class BrowserEntryPoint
         if (pixels.LongLength != expectedLength)
         {
             throw new InvalidDataException(
-                $"Invalid RGBA data size. Expected {expectedLength} bytes, " +
+                $"Invalid {textureName} RGBA data size. " +
+                $"Expected {expectedLength} bytes, " +
                 $"received {pixels.Length} bytes.");
         }
 
@@ -54,12 +81,11 @@ public static partial class BrowserEntryPoint
             Sampler = TextureSamplerDescription.Default
         };
 
-        _arenaTextureData = new TextureData(
-            description,
-            pixels);
-
         Console.WriteLine(
-            $"Arena texture received: {pixels.Length} RGBA bytes ({width}x{height}).");
+            $"{textureName} texture received: " +
+            $"{pixels.Length} RGBA bytes ({width}x{height}).");
+
+        return new TextureData(description, pixels);
     }
 
     [JSExport]
@@ -84,7 +110,13 @@ public static partial class BrowserEntryPoint
             throw new InvalidOperationException(
                 "Arena texture has not been loaded.");
         }
+        var players34TextureData = _players34TextureData;
 
+        if (players34TextureData is null)
+        {
+            throw new InvalidOperationException(
+                "Players 3-4 texture has not been loaded.");
+        }
         _session = null;
         _starting = true;
 
@@ -92,8 +124,9 @@ public static partial class BrowserEntryPoint
         {
             _session = await BrowserGameHost.StartAsync(
                 runtime => new BrowserGame(
-                runtime,
-                arenaTextureData),
+                    runtime,
+                    arenaTextureData,
+                    players34TextureData),
                 new BrowserGraphicsOptions
                 {
                     CanvasElementId = "game-canvas",

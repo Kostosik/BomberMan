@@ -21,6 +21,9 @@ namespace GameProject;
 
 internal sealed class BrowserGame : EngineGame
 {
+    private readonly TextureData _players34TextureData;
+
+    private TextureAtlas _players34Atlas = null!;
     private const int GrassTileCount = 4;
 
     private const int SolidWallTileIndex = 4;
@@ -80,12 +83,15 @@ internal sealed class BrowserGame : EngineGame
 
     public BrowserGame(
         EngineRuntime runtime,
-        TextureData arenaTextureData)
+        TextureData arenaTextureData,
+        TextureData players34TextureData)
         : base(runtime)
     {
         ArgumentNullException.ThrowIfNull(arenaTextureData);
+        ArgumentNullException.ThrowIfNull(players34TextureData);
 
         _arenaTextureData = arenaTextureData;
+        _players34TextureData = players34TextureData;
     }
 
     protected override void ConfigureRuntime()
@@ -312,6 +318,23 @@ internal sealed class BrowserGame : EngineGame
             throw new InvalidDataException(
                 $"Expected {ArenaTileCount} arena tiles, found {_arenaAtlas.Count}.");
         }
+
+        var players34Texture =
+    Runtime.Services.Graphics.Textures.Create(_players34TextureData);
+
+        _ownedTextures.Add(players34Texture);
+
+        _players34Atlas = new TextureAtlas(
+            players34Texture,
+            _players34TextureData.Description,
+            tileWidth: 24,
+            tileHeight: 24);
+
+        if (_players34Atlas.Count != 6)
+        {
+            throw new InvalidDataException(
+                $"Expected 6 player tiles, found {_players34Atlas.Count}.");
+        }
     }
 
 
@@ -381,20 +404,19 @@ internal sealed class BrowserGame : EngineGame
     }
 
     private void DrawArenaTile(
-    int tileIndex,
-    float x,
-    float y,
-    float width,
-    float height)
+        int tileIndex,
+        float x,
+        float y,
+        float width,
+        float height)
     {
-        var region = _arenaAtlas.GetRegion(tileIndex);
-
-        Runtime.Services.Graphics.Submit(
-            new DrawWorldTextureData(
-                _arenaAtlas.Texture,
-                new Vector2(x, y),
-                new Vector2(width, height),
-                region.UV));
+        DrawAtlasTile(
+            _arenaAtlas,
+            tileIndex,
+            x,
+            y,
+            width,
+            height);
     }
 
     private void RenderBombs()
@@ -459,6 +481,47 @@ internal sealed class BrowserGame : EngineGame
             if (!state.IsAlive)
                 continue;
 
+            TextureAtlas playerAtlas;
+
+            int idleTileIndex;
+            int walkATileIndex;
+            int walkBTileIndex;
+
+            switch (state.PlayerSlot)
+            {
+                case 0:
+                    playerAtlas = _arenaAtlas;
+                    idleTileIndex = 6;
+                    walkATileIndex = 9;
+                    walkBTileIndex = 10;
+                    break;
+
+                case 1:
+                    playerAtlas = _arenaAtlas;
+                    idleTileIndex = 7;
+                    walkATileIndex = 11;
+                    walkBTileIndex = 12;
+                    break;
+
+                case 2:
+                    playerAtlas = _players34Atlas;
+                    idleTileIndex = 0;
+                    walkATileIndex = 1;
+                    walkBTileIndex = 2;
+                    break;
+
+                case 3:
+                    playerAtlas = _players34Atlas;
+                    idleTileIndex = 3;
+                    walkATileIndex = 4;
+                    walkBTileIndex = 5;
+                    break;
+
+                default:
+                    throw new InvalidOperationException(
+                        $"Unsupported player slot: {state.PlayerSlot}.");
+            }
+
             var current =
                 world.GetReadOnly<WorldTransform2D>(entity).Position;
 
@@ -476,8 +539,6 @@ internal sealed class BrowserGame : EngineGame
             float centerX = position.X.ToFloat() * TileSize;
             float centerY = position.Y.ToFloat() * TileSize;
 
-            // Определяем фактическое перемещение.
-            // DesiredDirection здесь не подходит: игрок может упираться в стену.
             bool isMoving =
                 current.X != previous.X ||
                 current.Y != previous.Y;
@@ -486,16 +547,11 @@ internal sealed class BrowserGame : EngineGame
 
             if (!isMoving)
             {
-                // Стоим — возвращаемся к спокойной позе.
                 _playerAnimationTimes[player.Key] = 0.0;
-
-                tileIndex = player.Key == 1
-                    ? Player1IdleTileIndex
-                    : Player2IdleTileIndex;
+                tileIndex = idleTileIndex;
             }
             else
             {
-                // Персонаж действительно переместился.
                 double animationTime =
                     _playerAnimationTimes.TryGetValue(
                         player.Key,
@@ -505,31 +561,40 @@ internal sealed class BrowserGame : EngineGame
 
                 _playerAnimationTimes[player.Key] = animationTime;
 
-                // Переключаем два кадра ходьбы.
                 int animationFrame =
                     (int)(animationTime / PlayerAnimationFrameDuration) % 2;
 
-                if (player.Key == 1)
-                {
-                    tileIndex = animationFrame == 0
-                        ? Player1WalkATileIndex
-                        : Player1WalkBTileIndex;
-                }
-                else
-                {
-                    tileIndex = animationFrame == 0
-                        ? Player2WalkATileIndex
-                        : Player2WalkBTileIndex;
-                }
+                tileIndex = animationFrame == 0
+                    ? walkATileIndex
+                    : walkBTileIndex;
             }
 
-            DrawArenaTile(
+            DrawAtlasTile(
+                playerAtlas,
                 tileIndex,
                 centerX - PlayerSize * 0.5f,
                 centerY - PlayerSize * 0.5f,
                 PlayerSize,
                 PlayerSize);
         }
+    }
+
+    private void DrawAtlasTile(
+    TextureAtlas atlas,
+    int tileIndex,
+    float x,
+    float y,
+    float width,
+    float height)
+    {
+        var region = atlas.GetRegion(tileIndex);
+
+        Runtime.Services.Graphics.Submit(
+            new DrawWorldTextureData(
+                atlas.Texture,
+                new Vector2(x, y),
+                new Vector2(width, height),
+                region.UV));
     }
 
     private void DrawRectangle(

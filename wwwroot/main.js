@@ -11,7 +11,7 @@ let arenaTextureLoaded = false;
 let animationFrameId = 0;
 let running = false;
 let previousTimestamp = null;
-
+let players34TextureLoaded = false;
 function setStatus(value) {
     statusElement.textContent = value;
 }
@@ -48,25 +48,18 @@ async function getBrowserEntryPoint() {
     return runtimePromise;
 }
 
-async function loadArenaTexture(entryPoint) {
-    if (arenaTextureLoaded) {
-        return;
-    }
-
-    const response = await fetch(
-        "./Assets/Textures/Arena/arena.png");
+async function loadTexture(url, registerTexture, textureName) {
+    const response = await fetch(url);
 
     if (!response.ok) {
         throw new Error(
-            `Failed to load arena texture: ${response.status}`);
+            `Failed to load ${textureName} texture: ${response.status}`);
     }
 
     const blob = await response.blob();
     const bitmap = await createImageBitmap(blob);
 
     try {
-        // Используем отдельный Canvas 2D.
-        // Основной игровой canvas с WebGL не затрагиваем.
         const canvas = document.createElement("canvas");
 
         canvas.width = bitmap.width;
@@ -78,20 +71,17 @@ async function loadArenaTexture(entryPoint) {
 
         if (!context) {
             throw new Error(
-                "Could not create 2D canvas context.");
+                `Could not create 2D canvas for ${textureName}.`);
         }
 
         context.drawImage(bitmap, 0, 0);
 
-        // Браузер уже декодировал PNG.
-        // Получаем готовые RGBA-пиксели.
         const pixels = context.getImageData(
             0,
             0,
             bitmap.width,
             bitmap.height).data;
 
-        // Преобразуем RGBA в Base64 для передачи в C#.
         let binary = "";
         const chunkSize = 0x4000;
 
@@ -103,17 +93,44 @@ async function loadArenaTexture(entryPoint) {
             binary += String.fromCharCode(...chunk);
         }
 
-        entryPoint.RegisterArenaTexture(
+        registerTexture(
             bitmap.width,
             bitmap.height,
             btoa(binary));
-
-        arenaTextureLoaded = true;
     }
     finally {
         bitmap.close();
     }
 }
+
+async function loadArenaTexture(entryPoint) {
+    if (arenaTextureLoaded) {
+        return;
+    }
+
+    await loadTexture(
+        "./Assets/Textures/Arena/arena.png",
+        (width, height, rgba) =>
+            entryPoint.RegisterArenaTexture(width, height, rgba),
+        "arena");
+
+    arenaTextureLoaded = true;
+}
+
+async function loadPlayers34Texture(entryPoint) {
+    if (players34TextureLoaded) {
+        return;
+    }
+
+    await loadTexture(
+        "./Assets/Textures/Players/players_3_4_atlas.png",
+        (width, height, rgba) =>
+            entryPoint.RegisterPlayers34Texture(width, height, rgba),
+        "players 3-4");
+
+    players34TextureLoaded = true;
+}
+
 function stopAnimationLoop() {
     running = false;
     previousTimestamp = null;
@@ -194,6 +211,7 @@ async function startGame() {
             await getBrowserEntryPoint();
 
         await loadArenaTexture(browserEntryPoint);
+        await loadPlayers34Texture(browserEntryPoint);
 
         await browserEntryPoint.StartAsync();
 

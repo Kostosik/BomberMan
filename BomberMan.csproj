@@ -45,12 +45,10 @@
 	</ItemGroup>
 
 	<ItemGroup>
-	  <None Update="Assets\Textures\Arena\arena.png">
-	    <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
-	  </None>
-	  <None Update="Assets\Textures\Arena\arena1.png">
-	    <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
-	  </None>
+		<None Update="Assets\**\*">
+			<CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+			<CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
+		</None>
 	</ItemGroup>
 
 	<Target Name="CopyGameAssetsToPublishDirectory" AfterTargets="Publish">
