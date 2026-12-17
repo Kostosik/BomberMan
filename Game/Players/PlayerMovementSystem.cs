@@ -15,8 +15,8 @@ namespace GameProject.Game.Players;
 
 public sealed class PlayerMovementSystem : IFixedUpdateSystem
 {
-    private static readonly Fixed32 TurnSnapTolerance =
-        Fixed32.FromRatio(1, 5);
+    private static readonly Fixed32 TurnAlignmentTolerance =
+        Fixed32.FromRatio(1, 10);
 
     private readonly World _world;
     private readonly MatchState _match;
@@ -66,6 +66,14 @@ public sealed class PlayerMovementSystem : IFixedUpdateSystem
 
     public void FixedUpdate(FixedSystemContext context)
     {
+        if (_match.Phase != MatchPhase.Running)
+            return;
+
+        var delta = context.Time.Delta;
+
+        if (delta <= Fixed32.Zero)
+            return;
+
         foreach (var item in _players)
         {
             ref var player = ref item.First;
@@ -90,7 +98,8 @@ public sealed class PlayerMovementSystem : IFixedUpdateSystem
             UpdateDirection(
                 ref position,
                 ref movement,
-                player.PlayerId);
+                player.PlayerId,
+                delta);
 
             transform.Position = position;
 
@@ -113,7 +122,8 @@ public sealed class PlayerMovementSystem : IFixedUpdateSystem
     private void UpdateDirection(
         ref FixedVector2 position,
         ref PlayerMovementComponent movement,
-        int playerId)
+        int playerId,
+        Fixed32 delta)
     {
         var desired = movement.DesiredDirection;
         var current = movement.Direction;
@@ -137,33 +147,80 @@ public sealed class PlayerMovementSystem : IFixedUpdateSystem
         if (IsHorizontal(current) == IsHorizontal(desired))
             return;
 
-        if (!TryAlignToCellCenter(ref position))
-            return;
+        var turnWindow = movement.Speed * delta;
 
-        if (!CanEnterNextCell(position, desired, playerId))
+        if (!TryTurnAtIntersection(
+                ref position,
+                current,
+                desired,
+                playerId,
+                turnWindow))
+        {
             return;
+        }
 
         movement.Direction = desired;
+
     }
 
-    private bool TryAlignToCellCenter(
-        ref FixedVector2 position)
+    private bool TryTurnAtIntersection(
+    ref FixedVector2 position,
+    PlayerDirection current,
+    PlayerDirection desired,
+    int playerId,
+    Fixed32 turnWindow)
     {
         var half = Fixed32.FromRatio(1, 2);
 
-        var centerX =
-            Fixed32.FromInt(position.X.FloorToInt()) + half;
+        bool horizontal = IsHorizontal(current);
 
-        var centerY =
-            Fixed32.FromInt(position.Y.FloorToInt()) + half;
+        var travelCoordinate = horizontal
+            ? position.X
+            : position.Y;
 
-        if (Fixed32.Abs(position.X - centerX) > TurnSnapTolerance ||
-            Fixed32.Abs(position.Y - centerY) > TurnSnapTolerance)
+        var sideCoordinate = horizontal
+            ? position.Y
+            : position.X;
+
+        // Контрольная точка на текущей оси движения.
+        var travelCenter =
+            Fixed32.FromInt(travelCoordinate.FloorToInt()) + half;
+
+        // Проверяем, находится ли игрок в пределах одного
+        // фиксированного шага от контрольной точки.
+        if (Fixed32.Abs(travelCoordinate - travelCenter) >
+            turnWindow)
         {
             return false;
         }
 
-        position = new FixedVector2(centerX, centerY);
+        // Поперечная координата должна уже находиться
+        // в коридоре с достаточным запасом для поворота.
+        var sideCenter =
+            Fixed32.FromInt(sideCoordinate.FloorToInt()) + half;
+
+        if (Fixed32.Abs(sideCoordinate - sideCenter) >
+            TurnAlignmentTolerance)
+        {
+            return false;
+        }
+
+        // Корректируем только координату вдоль старого движения.
+        // Вторую координату не трогаем.
+        var turnPosition = horizontal
+            ? position.WithX(travelCenter)
+            : position.WithY(travelCenter);
+
+        // Не меняем положение и направление, если проход закрыт.
+        if (!CanEnterNextCell(
+                turnPosition,
+                desired,
+                playerId))
+        {
+            return false;
+        }
+
+        position = turnPosition;
 
         return true;
     }
