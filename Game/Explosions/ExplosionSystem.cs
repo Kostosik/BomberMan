@@ -4,6 +4,7 @@ using Engine.ECS.Entities;
 using Engine.ECS.Queries;
 using GameProject.Game.Board;
 using GameProject.Game.Bombs;
+using GameProject.Game.Match;
 
 namespace GameProject.Game.Explosions;
 
@@ -20,7 +21,7 @@ public sealed class ExplosionSystem : IFixedUpdateSystem
     private readonly BoardState _board;
     private readonly ReadOnlyQuery<BombComponent> _bombQuery;
     private readonly ExplosionBatchResult _result;
-
+    private readonly MatchState _match;
     private readonly List<BombSnapshot> _bombs = new();
 
     private readonly Dictionary<BoardCoordinate, int> _bombsByCell = new();
@@ -33,14 +34,17 @@ public sealed class ExplosionSystem : IFixedUpdateSystem
     public ExplosionSystem(
         World world,
         BoardState board,
-        ExplosionBatchResult result)
+        ExplosionBatchResult result,
+        MatchState match)
     {
         ArgumentNullException.ThrowIfNull(world);
         ArgumentNullException.ThrowIfNull(board);
         ArgumentNullException.ThrowIfNull(result);
+        ArgumentNullException.ThrowIfNull(match);
 
         _board = board;
         _result = result;
+        _match = match;
 
         _bombQuery = world.QueryBuilder()
             .BuildReadOnly<BombComponent>();
@@ -48,7 +52,12 @@ public sealed class ExplosionSystem : IFixedUpdateSystem
 
     public void FixedUpdate(FixedSystemContext context)
     {
+        // Очищаем результат даже тогда, когда матч уже завершён.
+        // Следующие системы не должны обработать старый взрыв повторно.
         _result.Clear();
+
+        if (_match.Phase != MatchPhase.Running)
+            return;
 
         CollectBombs();
 

@@ -5,6 +5,7 @@ using Engine.ECS.Components;
 using Engine.ECS.Queries;
 using GameProject.Game.Board;
 using GameProject.Game.Bombs;
+using GameProject.Game.Match;
 
 namespace GameProject.Game.Players;
 
@@ -12,7 +13,7 @@ public sealed class PlayerMovementSystem : IFixedUpdateSystem
 {
     private static readonly Fixed32 TurnSnapTolerance =
         Fixed32.FromRatio(1, 5);
-
+    private readonly MatchState _match;
     private static readonly Fixed32 MaxSubstep =
         Fixed32.FromRatio(1, 4);
 
@@ -28,17 +29,18 @@ public sealed class PlayerMovementSystem : IFixedUpdateSystem
 
     private readonly Query<BombComponent> _bombs;
     public PlayerMovementSystem(
-        World world,
-        BoardState board)
+    World world,
+    BoardState board,
+    MatchState match)
     {
         ArgumentNullException.ThrowIfNull(world);
         ArgumentNullException.ThrowIfNull(board);
+        ArgumentNullException.ThrowIfNull(match);
 
         _world = world;
         _board = board;
+        _match = match;
 
-        // QueryBuilder разрешает хранилища при перечислении,
-        // поэтому запрос можно создать до появления игроков.
         _players = world.QueryBuilder()
             .Build<
                 PlayerComponent,
@@ -51,6 +53,9 @@ public sealed class PlayerMovementSystem : IFixedUpdateSystem
 
     public void FixedUpdate(FixedSystemContext context)
     {
+        if (_match.Phase != MatchPhase.Running)
+            return;
+
         var delta = context.Time.Delta;
 
         if (delta <= Fixed32.Zero)

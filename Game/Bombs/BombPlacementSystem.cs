@@ -59,6 +59,9 @@ public sealed class BombPlacementSystem : IFixedUpdateSystem
     {
         _pending.Clear();
 
+        if (_match.Phase != MatchPhase.Running)
+            return;
+
         foreach (var item in _players)
         {
             ref var player = ref item.First;
@@ -82,9 +85,6 @@ public sealed class BombPlacementSystem : IFixedUpdateSystem
                 loadout.MaxActiveBombs,
                 loadout.BlastRadius));
         }
-
-        if (_match.Phase != MatchPhase.Running)
-            return;
 
         foreach (var placement in _pending)
             TryPlace(placement);

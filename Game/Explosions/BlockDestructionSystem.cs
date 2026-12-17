@@ -7,16 +7,19 @@ public sealed class BlockDestructionSystem : IFixedUpdateSystem
 {
     private readonly BoardState _board;
     private readonly ExplosionBatchResult _result;
-
+    private readonly BoardPhysicsMap _physicsMap;
     public BlockDestructionSystem(
         BoardState board,
-        ExplosionBatchResult result)
+        ExplosionBatchResult result,
+        BoardPhysicsMap physicsMap)
     {
         ArgumentNullException.ThrowIfNull(board);
         ArgumentNullException.ThrowIfNull(result);
+        ArgumentNullException.ThrowIfNull(physicsMap);
 
         _board = board;
         _result = result;
+        _physicsMap = physicsMap;
     }
 
     public void FixedUpdate(FixedSystemContext context)
@@ -25,6 +28,9 @@ public sealed class BlockDestructionSystem : IFixedUpdateSystem
             return;
 
         foreach (var cell in _result.AffectedCells)
-            _board.TryDestroyBlock(cell);
+        {
+            if (_board.TryDestroyBlock(cell))
+                _physicsMap.RemoveCellCollider(cell);
+        }
     }
 }

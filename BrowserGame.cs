@@ -9,6 +9,7 @@ using Engine.Graphics.Commands;
 using Engine.Graphics.Resources;
 using Engine.Input;
 using Engine.Runtime;
+using GameProject.Game.Board;
 using GameProject.Game.Bombs;
 using GameProject.Game.Explosions;
 using GameProject.Game.Match;
@@ -25,7 +26,7 @@ internal sealed class BrowserGame : EngineGame
     private const float BombSize = 24.0f;
 
     private GameSession _session = null!;
-
+    private BoardPhysicsMap _boardPhysics = null!;
     private PlayerInputActions _player1Actions = null!;
     private PlayerInputActions _player2Actions = null!;
 
@@ -62,6 +63,10 @@ internal sealed class BrowserGame : EngineGame
             [1, 2],
             Fixed32.FromInt(4));
 
+        _boardPhysics = new BoardPhysicsMap(
+            world,
+            _session.Board);
+
         // Runtime уже зарегистрировал ECS World и остальные
         // собственные детерминированные состо€ни€.
         Runtime.Simulation.RegisterDeterministicState(_session.Board);
@@ -89,11 +94,11 @@ internal sealed class BrowserGame : EngineGame
         // ќбработчики команд регистрируютс€ до запуска Simulation.
         _commandSubscriptions.Add(
             Runtime.Simulation.CommandDispatcher.Register(
-                new MovePlayerCommandHandler(world)));
+                new MovePlayerCommandHandler(world, _session.Match)));
 
         _commandSubscriptions.Add(
             Runtime.Simulation.CommandDispatcher.Register(
-                new PlaceBombCommandHandler(world)));
+                new PlaceBombCommandHandler(world, _session.Match)));
 
         // ќбщий результат всех взрывов одного фиксированного шага.
         var explosionResult = new ExplosionBatchResult();
@@ -105,11 +110,16 @@ internal sealed class BrowserGame : EngineGame
 
         // —истемы игровой симул€ции.
         Runtime.Scheduler.Add(
-            new PlayerMovementSystem(world, _session.Board),
+            new PlayerMovementSystem(
+                world,
+                _session.Board,
+                _session.Match),
             SystemPhase.FixedUpdate);
 
         Runtime.Scheduler.Add(
-            new BombFuseSystem(world),
+            new BombFuseSystem(
+                world,
+                _session.Match),
             SystemPhase.FixedUpdate)
             .After<PlayerMovementSystem>();
 
@@ -126,7 +136,8 @@ internal sealed class BrowserGame : EngineGame
             new ExplosionSystem(
                 world,
                 _session.Board,
-                explosionResult),
+                explosionResult,
+                _session.Match),
             SystemPhase.FixedUpdate)
             .After<BombPlacementSystem>();
 
@@ -141,7 +152,8 @@ internal sealed class BrowserGame : EngineGame
         Runtime.Scheduler.Add(
             new BlockDestructionSystem(
                 _session.Board,
-                explosionResult),
+                explosionResult,
+                _boardPhysics),
             SystemPhase.FixedUpdate)
             .After<DamageSystem>();
 
