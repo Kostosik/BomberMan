@@ -1,0 +1,46 @@
+<Project Sdk="Microsoft.NET.Sdk.WebAssembly">
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <WasmEnableWebcil>false</WasmEnableWebcil>
+    <PublishTrimmed>false</PublishTrimmed>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <_VibeEngineAssembly Include="Engine\Engine.Animation.dll" />
+    <_VibeEngineAssembly Include="Engine\Engine.Audio.dll" />
+    <_VibeEngineAssembly Include="Engine\Engine.Camera.dll" />
+    <_VibeEngineAssembly Include="Engine\Engine.Content.dll" />
+    <_VibeEngineAssembly Include="Engine\Engine.Core.dll" />
+    <_VibeEngineAssembly Include="Engine\Engine.ECS.dll" />
+    <_VibeEngineAssembly Include="Engine\Engine.Graphics.dll" />
+    <_VibeEngineAssembly Include="Engine\Engine.Graphics.WebGL.dll" />
+    <_VibeEngineAssembly Include="Engine\Engine.Graphics2D.dll" />
+    <_VibeEngineAssembly Include="Engine\Engine.Graphics3D.dll" />
+    <_VibeEngineAssembly Include="Engine\Engine.Hosting.Browser.dll" />
+    <_VibeEngineAssembly Include="Engine\Engine.Input.dll" />
+    <_VibeEngineAssembly Include="Engine\Engine.Jobs.dll" />
+    <_VibeEngineAssembly Include="Engine\Engine.Memory.dll" />
+    <_VibeEngineAssembly Include="Engine\Engine.Networking.dll" />
+    <_VibeEngineAssembly Include="Engine\Engine.Particles.dll" />
+    <_VibeEngineAssembly Include="Engine\Engine.Physics.dll" />
+    <_VibeEngineAssembly Include="Engine\Engine.Runtime.dll" />
+    <_VibeEngineAssembly Include="Engine\Engine.Scripting.dll" />
+    <_VibeEngineAssembly Include="Engine\Engine.Serialization.dll" />
+    <_VibeEngineAssembly Include="Engine\Engine.Simulations.dll" />
+    <_VibeEngineAssembly Include="Engine\Engine.Tooling.dll" />
+    <_VibeEngineAssembly Include="Engine\Engine.Transform.dll" />
+    <_VibeEngineAssembly Include="Engine\Engine.UI.dll" />
+    <_VibeEngineAssembly Include="Engine\Engine.Worlds.dll" />
+    <_VibeEngineAssembly Include="Engine\SharpGLTF.Core.dll" />
+    <_VibeEngineAssembly Include="Engine\StbiSharp.dll" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Reference Include="@(_VibeEngineAssembly->'%(FullPath)')">
+      <Private>true</Private>
+    </Reference>
+  </ItemGroup>
+</Project>

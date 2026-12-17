@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>BomberMan</title>
+    <link rel="stylesheet" href="./styles.css">
+    <script type="module" src="./main.js"></script>
+</head>
+<body>
+    <header class="toolbar">
+        <div class="title">BomberMan</div>
+
+        <div class="controls">
+            <button id="start-button">Start</button>
+            <button id="stop-button" disabled>Stop</button>
+            <span id="status">Stopped</span>
+        </div>
+    </header>
+
+    <main>
+        <canvas id="game-canvas"></canvas>
+    </main>
+
+    <pre id="error-output" hidden></pre>
+</body>
+</html>
