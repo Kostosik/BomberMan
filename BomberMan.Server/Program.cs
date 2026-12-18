@@ -8,6 +8,7 @@ using Engine.Serialization.Binary;
 using GameProject.Game.Board;
 using GameProject.Game.Networking;
 using GameProject.Server.Lobby;
+using Microsoft.AspNetCore.StaticFiles;
 
 namespace GameProject.Server;
 
@@ -34,7 +35,23 @@ internal static class Program
 
         await using var app = builder.Build();
         app.UseDefaultFiles();
-        app.UseStaticFiles();
+
+        var contentTypeProvider =
+            new FileExtensionContentTypeProvider();
+
+        contentTypeProvider.Mappings[".dll"] =
+            "application/octet-stream";
+
+        contentTypeProvider.Mappings[".pdb"] =
+            "application/octet-stream";
+
+        contentTypeProvider.Mappings[".dat"] =
+            "application/octet-stream";
+
+        app.UseStaticFiles(new StaticFileOptions
+        {
+            ContentTypeProvider = contentTypeProvider
+        });
 
         var allowedOrigins = new HashSet<string>(
     StringComparer.OrdinalIgnoreCase)
