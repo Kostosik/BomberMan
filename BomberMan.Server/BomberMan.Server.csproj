@@ -1,0 +1,40 @@
+﻿<Project Sdk="Microsoft.NET.Sdk.Web">
+
+	<PropertyGroup>
+		<TargetFramework>net8.0</TargetFramework>
+		<ImplicitUsings>enable</ImplicitUsings>
+		<Nullable>enable</Nullable>
+		<AssemblyName>BomberMan.Server</AssemblyName>
+	</PropertyGroup>
+
+	<ItemGroup>
+		<ProjectReference Include="..\BomberMan.Game\BomberMan.Game.csproj" />
+	</ItemGroup>
+
+	<ItemGroup>
+		<Reference Include="Engine.Core">
+			<HintPath>..\Engine\Engine.Core.dll</HintPath>
+		</Reference>
+
+		<Reference Include="Engine.Content">
+			<HintPath>..\Engine\Engine.Content.dll</HintPath>
+		</Reference>
+
+		<Reference Include="Engine.Runtime">
+			<HintPath>..\Engine\Engine.Runtime.dll</HintPath>
+		</Reference>
+
+		<Reference Include="Engine.Networking">
+			<HintPath>..\Engine\Engine.Networking.dll</HintPath>
+		</Reference>
+
+		<Reference Include="Engine.Hosting.Server">
+			<HintPath>..\Engine\Engine.Hosting.Server.dll</HintPath>
+		</Reference>
+
+		<Reference Include="Engine.Hosting.Server.WebSockets">
+			<HintPath>..\Engine\Engine.Hosting.Server.WebSockets.dll</HintPath>
+		</Reference>
+	</ItemGroup>
+
+</Project>

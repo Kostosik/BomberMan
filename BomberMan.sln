@@ -6,6 +6,8 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "BomberMan", "BomberMan.cspr
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "BomberMan.Game", "BomberMan.Game\BomberMan.Game.csproj", "{A63AF365-D0A2-495F-945D-80EB9A108A6D}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "BomberMan.Server", "BomberMan.Server\BomberMan.Server.csproj", "{4B837F40-2FA4-46E0-BF27-6CA5FBFC2540}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -20,8 +22,15 @@ Global
 		{A63AF365-D0A2-495F-945D-80EB9A108A6D}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{A63AF365-D0A2-495F-945D-80EB9A108A6D}.Release|Any CPU.ActiveCfg = Release|Any CPU
 		{A63AF365-D0A2-495F-945D-80EB9A108A6D}.Release|Any CPU.Build.0 = Release|Any CPU
+		{4B837F40-2FA4-46E0-BF27-6CA5FBFC2540}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{4B837F40-2FA4-46E0-BF27-6CA5FBFC2540}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{4B837F40-2FA4-46E0-BF27-6CA5FBFC2540}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{4B837F40-2FA4-46E0-BF27-6CA5FBFC2540}.Release|Any CPU.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE
+	EndGlobalSection
+	GlobalSection(ExtensibilityGlobals) = postSolution
+		SolutionGuid = {4D842C8C-E17F-4F69-B921-182A35BDE27D}
 	EndGlobalSection
 EndGlobal
