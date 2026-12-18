@@ -12,16 +12,25 @@ using Engine.Physics;
 using Engine.Runtime;
 using GameProject.Game.Board;
 using GameProject.Game.Bombs;
+using GameProject.Game.Bonuses;
 using GameProject.Game.Explosions;
 using GameProject.Game.Match;
 using GameProject.Game.Players;
 using GameProject.Game.Session;
+using GameProject.Game.Visuals;
 
 namespace GameProject;
 
 internal sealed class BrowserGame : EngineGame
 {
     private readonly TextureData _players34TextureData;
+    private ReadOnlyQuery<BonusComponent> _bonuses;
+
+    private TextureAtlas _bonusAtlas = null!;
+    private readonly ExplosionVisualState _explosionVisualState = new();
+
+    private TextureAtlas _flameAtlas = null!;
+    private TextureHandle _debrisTexture;
 
     private TextureAtlas _players34Atlas = null!;
     private const int GrassTileCount = 4;
@@ -155,11 +164,17 @@ internal sealed class BrowserGame : EngineGame
         // Общий результат всех взрывов одного фиксированного шага.
         var explosionResult = new ExplosionBatchResult();
 
+        var bonusRandom = new BonusDropRandomState(
+    unchecked((ulong)Random.Shared.NextInt64()));
+
+        Runtime.Simulation.RegisterDeterministicState(bonusRandom);
+
         // Запрос будет разрешать хранилище динамически,
         // когда в ECS появятся первые бомбы.
         _bombs = world.QueryBuilder()
             .BuildReadOnly<BombComponent>();
-
+        _bonuses = world.QueryBuilder()
+            .BuildReadOnly<BonusComponent>();
         // Системы игровой симуляции.
         Runtime.Scheduler.Add(
             new PlayerMovementSystem(
@@ -197,6 +212,17 @@ internal sealed class BrowserGame : EngineGame
             .After<BombPlacementSystem>();
 
         Runtime.Scheduler.Add(
+            new ExplosionVisualCaptureSystem(
+                world,
+                _session.Board,
+                explosionResult,
+                _explosionVisualState,
+                TileSize),
+            SystemPhase.FixedUpdate)
+            .After<ExplosionSystem>()
+            .Before<DamageSystem>();
+
+        Runtime.Scheduler.Add(
             new DamageSystem(
                 world,
                 _session.Board.Height,
@@ -205,12 +231,31 @@ internal sealed class BrowserGame : EngineGame
             .After<ExplosionSystem>();
 
         Runtime.Scheduler.Add(
+            new BonusDropSystem(
+                world,
+                _session.Board,
+                explosionResult,
+                bonusRandom),
+            SystemPhase.FixedUpdate)
+            .After<DamageSystem>()
+            .Before<BlockDestructionSystem>();
+
+        Runtime.Scheduler.Add(
             new BlockDestructionSystem(
                 _session.Board,
                 explosionResult,
                 _boardPhysics),
             SystemPhase.FixedUpdate)
             .After<DamageSystem>();
+
+        Runtime.Scheduler.Add(
+            new BonusPickupSystem(
+                world,
+                _session.Match,
+                _session.Board.Height),
+            SystemPhase.FixedUpdate)
+            .After<BlockDestructionSystem>()
+            .Before<BombRemovalSystem>();
 
         Runtime.Scheduler.Add(
             new BombRemovalSystem(
@@ -260,9 +305,6 @@ internal sealed class BrowserGame : EngineGame
 
     protected override void OnUpdate(TimeSnapshot time)
     {
-        if (_session.Match.Phase != MatchPhase.Running)
-            return;
-
         _frameDeltaSeconds = System.Math.Clamp(
             time.Delta.TotalSeconds,
             0.0,
@@ -270,7 +312,11 @@ internal sealed class BrowserGame : EngineGame
 
         _visualTimeSeconds += _frameDeltaSeconds;
 
-        // Input.Update() уже вызван базовым EngineGame.
+        _explosionVisualState.Update((float)_frameDeltaSeconds);
+
+        if (_session.Match.Phase != MatchPhase.Running)
+            return;
+
         foreach (var input in _playerInputs)
             input.Update();
     }
@@ -298,6 +344,8 @@ internal sealed class BrowserGame : EngineGame
         RenderBoard();
         RenderBombs();
         RenderPlayers(interpolationAlpha);
+        RenderExplosionEffects();
+        RenderBonuses();
     }
 
     private void CreateTextures()
@@ -335,7 +383,483 @@ internal sealed class BrowserGame : EngineGame
             throw new InvalidDataException(
                 $"Expected 6 player tiles, found {_players34Atlas.Count}.");
         }
+
+        var flameData = CreateFlameAtlasData();
+
+        var flameTexture =
+            Runtime.Services.Graphics.Textures.Create(flameData);
+
+        _ownedTextures.Add(flameTexture);
+
+        _flameAtlas = new TextureAtlas(
+            flameTexture,
+            flameData.Description,
+            tileWidth: 24,
+            tileHeight: 24);
+
+        if (_flameAtlas.Count != ExplosionVisualState.FlameFrameCount)
+        {
+            throw new InvalidDataException(
+                $"Expected {ExplosionVisualState.FlameFrameCount} flame frames, " +
+                $"found {_flameAtlas.Count}.");
+        }
+
+        var debrisData = CreateDebrisTextureData();
+
+        _debrisTexture =
+            Runtime.Services.Graphics.Textures.Create(debrisData);
+
+        _ownedTextures.Add(_debrisTexture);
+
+        var bonusTextureData = CreateBonusAtlasData();
+
+        var bonusTexture =
+            Runtime.Services.Graphics.Textures.Create(bonusTextureData);
+
+        _ownedTextures.Add(bonusTexture);
+
+        _bonusAtlas = new TextureAtlas(
+            bonusTexture,
+            bonusTextureData.Description,
+            tileWidth: 24,
+            tileHeight: 24);
+
+        if (_bonusAtlas.Count != 3)
+        {
+            throw new InvalidDataException(
+                $"Expected 3 bonus tiles, found {_bonusAtlas.Count}.");
+        }
     }
+
+
+    private static TextureData CreateBonusAtlasData()
+    {
+        const int tileSize = 24;
+        const int tileCount = 3;
+
+        int width = tileSize * tileCount;
+        int height = tileSize;
+
+        var pixels = new byte[width * height * 4];
+
+        for (int tile = 0; tile < tileCount; tile++)
+        {
+            for (int y = 0; y < tileSize; y++)
+            {
+                for (int x = 0; x < tileSize; x++)
+                {
+                    float dx = x - 11.5f;
+                    float dy = y - 11.5f;
+                    float distanceSquared = dx * dx + dy * dy;
+
+                    if (distanceSquared > 100.0f)
+                        continue;
+
+                    byte red;
+                    byte green;
+                    byte blue;
+
+                    if (distanceSquared >= 72.0f)
+                    {
+                        red = 255;
+                        green = 205;
+                        blue = 90;
+                    }
+                    else
+                    {
+                        (red, green, blue) = tile switch
+                        {
+                            0 => ((byte)105, (byte)38, (byte)32),
+                            1 => ((byte)130, (byte)52, (byte)18),
+                            2 => ((byte)20, (byte)75, (byte)120),
+                            _ => throw new InvalidOperationException()
+                        };
+                    }
+
+                    SetBonusPixel(
+                        pixels,
+                        width,
+                        tile * tileSize + x,
+                        y,
+                        red,
+                        green,
+                        blue,
+                        255);
+
+                    DrawBonusSymbol(
+                        pixels,
+                        width,
+                        tile,
+                        tile * tileSize + x,
+                        y);
+                }
+            }
+        }
+
+        var description = new TextureDescription(
+            width,
+            height,
+            TextureFormat.Rgba8)
+        {
+            ColorSpace = TextureColorSpace.Srgb,
+            Sampler = TextureSamplerDescription.Default
+        };
+
+        return new TextureData(description, pixels);
+    }
+
+    private static void DrawBonusSymbol(
+        byte[] pixels,
+        int textureWidth,
+        int tile,
+        int textureX,
+        int y)
+    {
+        int x = textureX % 24;
+
+        switch (tile)
+        {
+            case 0:
+                {
+                    // Тёмный корпус бомбы.
+                    int dx = x - 11;
+                    int dy = y - 13;
+
+                    if (dx * dx + dy * dy <= 25)
+                    {
+                        SetBonusPixel(
+                            pixels, textureWidth,
+                            textureX, y,
+                            24, 24, 30, 255);
+                    }
+
+                    // Блик.
+                    if (x is 9 or 10 && y is 11 or 12)
+                    {
+                        SetBonusPixel(
+                            pixels, textureWidth,
+                            textureX, y,
+                            210, 210, 220, 255);
+                    }
+
+                    // Фитиль.
+                    if ((x == 14 && y is 7 or 8) ||
+                        (x == 15 && y == 6) ||
+                        (x == 16 && y == 5))
+                    {
+                        SetBonusPixel(
+                            pixels, textureWidth,
+                            textureX, y,
+                            255, 215, 90, 255);
+                    }
+
+                    break;
+                }
+
+            case 1:
+                {
+                    if (y < 5 || y > 19)
+                        break;
+
+                    int distanceFromCenter = Math.Abs(x - 12);
+
+                    int outerWidth = y < 9
+                        ? y - 5
+                        : 7 - (y - 9) / 3;
+
+                    outerWidth = Math.Clamp(outerWidth, 1, 6);
+
+                    if (distanceFromCenter <= outerWidth)
+                    {
+                        SetBonusPixel(
+                            pixels, textureWidth,
+                            textureX, y,
+                            255, 105, 20, 255);
+                    }
+
+                    int innerWidth = Math.Max(0, outerWidth - 2);
+
+                    if (y >= 11 &&
+                        y <= 18 &&
+                        distanceFromCenter <= innerWidth)
+                    {
+                        SetBonusPixel(
+                            pixels, textureWidth,
+                            textureX, y,
+                            255, 225, 95, 255);
+                    }
+
+                    break;
+                }
+
+            case 2:
+                {
+                    // Две стрелки, символизирующие скорость.
+                    int distanceFromCenter = Math.Abs(y - 12);
+
+                    if (x == 7 + distanceFromCenter ||
+                        x == 14 + distanceFromCenter)
+                    {
+                        SetBonusPixel(
+                            pixels, textureWidth,
+                            textureX, y,
+                            235, 250, 255, 255);
+                    }
+
+                    break;
+                }
+        }
+    }
+
+    private static void SetBonusPixel(
+        byte[] pixels,
+        int width,
+        int x,
+        int y,
+        byte red,
+        byte green,
+        byte blue,
+        byte alpha)
+    {
+        int index = (y * width + x) * 4;
+
+        pixels[index] = red;
+        pixels[index + 1] = green;
+        pixels[index + 2] = blue;
+        pixels[index + 3] = alpha;
+    }
+
+    private void RenderBonuses()
+    {
+        foreach (var item in _bonuses)
+        {
+            ref readonly var bonus = ref item.Component;
+
+            int tileIndex = bonus.Type switch
+            {
+                BonusType.BombCapacity => 0,
+                BonusType.BlastRadius => 1,
+                BonusType.MovementSpeed => 2,
+                _ => throw new ArgumentOutOfRangeException()
+            };
+
+            float centerX =
+                (bonus.Cell.X + 0.5f) * TileSize;
+
+            float centerY =
+                (_session.Board.Height - bonus.Cell.Y - 0.5f)
+                * TileSize;
+
+            // Небольшое покачивание бонуса над поверхностью.
+            float bob = MathF.Sin(
+                (float)_visualTimeSeconds * 4.0f +
+                bonus.Cell.X * 0.7f +
+                bonus.Cell.Y * 0.5f) * 2.0f;
+
+            const float size = 28.0f;
+
+            DrawAtlasTile(
+                _bonusAtlas,
+                tileIndex,
+                centerX - size * 0.5f,
+                centerY - size * 0.5f + bob,
+                size,
+                size);
+        }
+    }
+
+    private static TextureData CreateFlameAtlasData()
+    {
+        const int tileSize = 24;
+        const int frameCount = ExplosionVisualState.FlameFrameCount;
+
+        int width = tileSize * frameCount;
+        int height = tileSize;
+
+        var pixels = new byte[width * height * 4];
+
+        for (int frame = 0; frame < frameCount; frame++)
+        {
+            float frameAlpha = frame switch
+            {
+                0 => 1.0f,
+                1 => 0.90f,
+                2 => 0.68f,
+                _ => 0.38f
+            };
+
+            for (int y = 0; y < tileSize; y++)
+            {
+                for (int x = 0; x < tileSize; x++)
+                {
+                    float vertical = (y + 0.5f) / tileSize;
+
+                    float normalizedX =
+                        ((x + 0.5f) / tileSize) * 2.0f - 1.0f;
+
+                    float centerShift =
+                        MathF.Sin(vertical * 6.0f + frame * 1.15f) * 0.075f;
+
+                    float halfWidth =
+                        0.045f + 0.40f * MathF.Pow(vertical, 0.72f);
+
+                    halfWidth +=
+                        MathF.Sin((x + frame * 2) * 0.8f) * 0.012f;
+
+                    float distance =
+                        MathF.Abs(normalizedX - centerShift) / halfWidth;
+
+                    if (distance >= 1.0f)
+                        continue;
+
+                    float edgeAlpha =
+                        Math.Clamp((1.0f - distance) * 5.0f, 0.0f, 1.0f);
+
+                    float verticalAlpha =
+                        Math.Clamp(vertical * 8.0f, 0.0f, 1.0f);
+
+                    float alpha =
+                        edgeAlpha * verticalAlpha * frameAlpha;
+
+                    byte green;
+                    byte blue;
+
+                    if (distance > 0.72f)
+                    {
+                        green = 72;
+                        blue = 8;
+                    }
+                    else if (distance > 0.43f)
+                    {
+                        green = 135;
+                        blue = 5;
+                    }
+                    else if (distance > 0.19f)
+                    {
+                        green = 210;
+                        blue = 30;
+                    }
+                    else
+                    {
+                        green = 248;
+                        blue = 170;
+                    }
+
+                    int textureX = frame * tileSize + x;
+
+                    SetRgbaPixel(
+                        pixels,
+                        width,
+                        textureX,
+                        y,
+                        255,
+                        green,
+                        blue,
+                        (byte)Math.Clamp(
+                            (int)(alpha * 255.0f),
+                            0,
+                            255));
+                }
+            }
+        }
+
+        return CreateEffectTextureData(width, height, pixels);
+    }
+
+    private static TextureData CreateDebrisTextureData()
+    {
+        const int size = 8;
+
+        var pixels = new byte[size * size * 4];
+
+        for (int y = 0; y < size; y++)
+        {
+            for (int x = 0; x < size; x++)
+            {
+                bool inside =
+                    x >= 1 && x <= 6 &&
+                    y >= 2 && y <= 5;
+
+                if (!inside)
+                    continue;
+
+                bool border =
+                    x == 1 || x == 6 ||
+                    y == 2 || y == 5;
+
+                byte red;
+                byte green;
+                byte blue;
+
+                if (border)
+                {
+                    red = 85;
+                    green = 42;
+                    blue = 20;
+                }
+                else if (y == 3)
+                {
+                    red = 205;
+                    green = 135;
+                    blue = 65;
+                }
+                else
+                {
+                    red = 145;
+                    green = 82;
+                    blue = 37;
+                }
+
+                SetRgbaPixel(
+                    pixels,
+                    size,
+                    x,
+                    y,
+                    red,
+                    green,
+                    blue,
+                    255);
+            }
+        }
+
+        return CreateEffectTextureData(size, size, pixels);
+    }
+
+    private static TextureData CreateEffectTextureData(
+        int width,
+        int height,
+        byte[] pixels)
+    {
+        var description = new TextureDescription(
+            width,
+            height,
+            TextureFormat.Rgba8)
+        {
+            ColorSpace = TextureColorSpace.Srgb,
+            Sampler = TextureSamplerDescription.Default
+        };
+
+        return new TextureData(description, pixels);
+    }
+
+    private static void SetRgbaPixel(
+        byte[] pixels,
+        int textureWidth,
+        int x,
+        int y,
+        byte red,
+        byte green,
+        byte blue,
+        byte alpha)
+    {
+        int index = (y * textureWidth + x) * 4;
+
+        pixels[index] = red;
+        pixels[index + 1] = green;
+        pixels[index + 2] = blue;
+        pixels[index + 3] = alpha;
+    }
+
 
 
     private void ConfigureCamera()
@@ -418,6 +942,96 @@ internal sealed class BrowserGame : EngineGame
             width,
             height);
     }
+
+    private void DrawAtlasTile(
+        TextureAtlas atlas,
+        int tileIndex,
+        float x,
+        float y,
+        float width,
+        float height)
+    {
+        var region = atlas.GetRegion(tileIndex);
+
+        Runtime.Services.Graphics.Submit(
+            new DrawWorldTextureData(
+                atlas.Texture,
+                new Vector2(x, y),
+                new Vector2(width, height),
+                region.UV));
+    }
+
+
+    private void RenderExplosionEffects()
+    {
+        foreach (var flame in _explosionVisualState.Flames)
+        {
+            float age =
+                flame.AgeSeconds - flame.StartDelaySeconds;
+
+            if (age < 0.0f ||
+                age >= ExplosionVisualState.FlameLifetimeSeconds)
+            {
+                continue;
+            }
+
+            int frameIndex = Math.Clamp(
+                (int)(age / ExplosionVisualState.FlameFrameDurationSeconds),
+                0,
+                ExplosionVisualState.FlameFrameCount - 1);
+
+            float pulse =
+                1.0f + 0.035f * MathF.Sin(
+                    age * 34.0f +
+                    flame.Cell.X * 0.7f +
+                    flame.Cell.Y * 0.4f);
+
+            float size = TileSize * 0.92f * pulse;
+
+            float centerX =
+                (flame.Cell.X + 0.5f) * TileSize;
+
+            float centerY =
+                (_session.Board.Height - flame.Cell.Y - 0.5f) * TileSize;
+
+            DrawAtlasTile(
+                _flameAtlas,
+                frameIndex,
+                centerX - size * 0.5f,
+                centerY - size * 0.5f,
+                size,
+                size);
+        }
+
+        foreach (var particle in _explosionVisualState.Debris)
+        {
+            float normalizedAge = Math.Clamp(
+                particle.AgeSeconds /
+                    ExplosionVisualState.DebrisLifetimeSeconds,
+                0.0f,
+                1.0f);
+
+            // Частицы постепенно уменьшаются.
+            float scale = 1.0f - normalizedAge;
+
+            float width = particle.Size * 1.3f * scale;
+            float height = particle.Size * 0.72f * scale;
+
+            if (width < 0.5f || height < 0.5f)
+                continue;
+
+            Runtime.Services.Graphics.Submit(
+                new DrawWorldTextureData(
+                    _debrisTexture,
+                    new Vector2(
+                        particle.X - width * 0.5f,
+                        particle.Y - height * 0.5f),
+                    new Vector2(width, height),
+                    new Rectangle(0, 0, 1, 1),
+                    RotationDegrees: particle.RotationDegrees));
+        }
+    }
+
 
     private void RenderBombs()
     {
@@ -579,39 +1193,6 @@ internal sealed class BrowserGame : EngineGame
         }
     }
 
-    private void DrawAtlasTile(
-    TextureAtlas atlas,
-    int tileIndex,
-    float x,
-    float y,
-    float width,
-    float height)
-    {
-        var region = atlas.GetRegion(tileIndex);
-
-        Runtime.Services.Graphics.Submit(
-            new DrawWorldTextureData(
-                atlas.Texture,
-                new Vector2(x, y),
-                new Vector2(width, height),
-                region.UV));
-    }
-
-    private void DrawRectangle(
-        TextureHandle texture,
-        float x,
-        float y,
-        float width,
-        float height)
-    {
-        Runtime.Services.Graphics.Submit(
-            new DrawWorldTextureData(
-                texture,
-                new Vector2(x, y),
-                new Vector2(width, height),
-                new Rectangle(0, 0, 1, 1)));
-    }
-
     protected override void OnShutdown()
     {
         foreach (var subscription in _commandSubscriptions)
@@ -619,6 +1200,7 @@ internal sealed class BrowserGame : EngineGame
 
         _commandSubscriptions.Clear();
         _playerAnimationTimes.Clear();
+        _explosionVisualState.Clear();
         foreach (var texture in _ownedTextures)
         {
             if (texture.IsValid)
