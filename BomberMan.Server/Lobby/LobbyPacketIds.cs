@@ -1,7 +1,9 @@
-﻿namespace GameProject.Server.Lobby;
+﻿using GameProject.Game.Networking;
+
+namespace GameProject.Server.Lobby;
 
 internal static class LobbyPacketIds
 {
-    // Запрос запуска матча. Payload должен быть пустым.
-    public const ushort StartMatch = 2;
+    public const ushort StartMatch = BomberManPacketIds.StartMatch;
+    public const ushort PlayerAssigned = BomberManPacketIds.PlayerAssigned;
 }

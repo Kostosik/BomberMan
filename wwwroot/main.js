@@ -4,6 +4,8 @@ const startButton = document.getElementById("start-button");
 const stopButton = document.getElementById("stop-button");
 const statusElement = document.getElementById("status");
 const errorOutput = document.getElementById("error-output");
+const startMatchButton =
+    document.getElementById("start-match-button");
 
 let browserEntryPoint = null;
 let runtimePromise = null;
@@ -23,6 +25,13 @@ function showError(error) {
     errorOutput.textContent = error?.stack ?? String(error);
 
     setStatus("Error");
+}
+
+function getNetworkUrl() {
+    const scheme =
+        location.protocol === "https:" ? "wss" : "ws";
+
+    return `${scheme}://${location.hostname}:8080/network`;
 }
 
 function clearError() {
@@ -150,7 +159,7 @@ function stopGame() {
     catch (error) {
         showError(error);
     }
-
+    startMatchButton.disabled = true;
     startButton.disabled = false;
     stopButton.disabled = true;
 
@@ -158,7 +167,15 @@ function stopGame() {
         setStatus("Stopped");
     }
 }
-
+startMatchButton.addEventListener("click", () => {
+    try {
+        browserEntryPoint.RequestMatchStart();
+        setStatus("Match start requested");
+    }
+    catch (error) {
+        showError(error);
+    }
+});
 function frame(timestamp) {
     animationFrameId = 0;
 
@@ -175,6 +192,9 @@ function frame(timestamp) {
     try {
         const keepRunning =
             browserEntryPoint.Frame(deltaSeconds);
+        startMatchButton.disabled =
+            !browserEntryPoint.IsNetworkConnected();
+
 
         if (!keepRunning) {
             stopGame();
@@ -213,7 +233,7 @@ async function startGame() {
         await loadArenaTexture(browserEntryPoint);
         await loadPlayers34Texture(browserEntryPoint);
 
-        await browserEntryPoint.StartAsync();
+        await browserEntryPoint.StartAsync(getNetworkUrl());
 
         previousTimestamp = null;
         running = true;

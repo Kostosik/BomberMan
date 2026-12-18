@@ -1,9 +1,12 @@
-﻿using Engine.Core.Time;
+﻿using Engine.Core.Systems;
+using Engine.Core.Time;
 using Engine.ECS;
 using Engine.Networking.Sessions;
 using Engine.Runtime;
 using Engine.Simulations;
+using GameProject.Game.Match;
 using GameProject.Game.Runtime;
+using GameProject.Game.Session;
 using GameProject.Server.Lobby;
 using GameProject.Server.Protocol;
 
@@ -49,6 +52,19 @@ internal sealed class BomberManServerGame : EngineGame
             Runtime.Simulation,
             Runtime.Scheduler,
             _playerIds);
+
+        var snapshotCapture = new BomberManMatchSnapshotCapture(
+    Runtime.EcsWorld);
+
+        var snapshotBroadcast = new MatchSnapshotBroadcastSystem(
+            _networkSession,
+            _simulationSetup.Session,
+            snapshotCapture);
+
+        Runtime.Scheduler.Add(
+            snapshotBroadcast,
+            SystemPhase.FixedUpdate)
+            .After<MatchSystem>();
     }
 
     protected override void OnInitialize()

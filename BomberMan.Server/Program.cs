@@ -4,7 +4,9 @@ using Engine.Networking.Connections;
 using Engine.Networking.Packets;
 using Engine.Networking.Sessions;
 using Engine.Networking.Transport;
+using Engine.Serialization.Binary;
 using GameProject.Game.Board;
+using GameProject.Game.Networking;
 using GameProject.Server.Lobby;
 
 namespace GameProject.Server;
@@ -54,10 +56,19 @@ internal static class Program
                 return;
             }
 
-            Console.WriteLine(
-                $"Player joined: PlayerId={playerId}, " +
-                $"ConnectionId={connection.Id}, " +
-                $"Players={lobby.PlayerCount}/{lobby.MaxPlayers}");
+            var writer = new SerializationWriter();
+            writer.WriteInt32(playerId);
+
+            var assignmentPacket = new NetworkPacket(
+                new PacketId(BomberManPacketIds.PlayerAssigned),
+                NetworkChannel.Reliable,
+                writer.WrittenMemory);
+
+            if (!networkSession.Send(connection.Id, assignmentPacket))
+            {
+                Console.WriteLine(
+                    $"Failed to send PlayerAssigned to {connection.Id}");
+            }
         };
 
         networkSession.ConnectionDisconnected += connection =>

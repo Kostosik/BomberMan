@@ -4,6 +4,8 @@ using Engine.Hosting.Browser;
 using Engine.Runtime;
 using System.Runtime.InteropServices.JavaScript;
 using System.Runtime.Versioning;
+using GameProject.Browser.Networking;
+
 
 namespace GameProject.Browser;
 
@@ -14,6 +16,8 @@ public static partial class BrowserEntryPoint
     private static bool _starting;
     private static TextureData? _arenaTextureData;
     private static TextureData? _players34TextureData;
+    private static BomberManBrowserNetworkClient? _networkClient;
+
     [JSExport]
     public static void RegisterArenaTexture(
         int width,
@@ -89,7 +93,7 @@ public static partial class BrowserEntryPoint
     }
 
     [JSExport]
-    public static async Task StartAsync()
+    public static async Task StartAsync(string networkUrl)
     {
         if (_starting)
         {
@@ -122,6 +126,11 @@ public static partial class BrowserEntryPoint
 
         try
         {
+            _networkClient?.Dispose();
+
+            _networkClient = new BomberManBrowserNetworkClient(
+                new Uri(networkUrl, UriKind.Absolute));
+
             _session = await BrowserGameHost.StartAsync(
                 runtime => new BrowserGame(
                     runtime,
@@ -141,6 +150,28 @@ public static partial class BrowserEntryPoint
     }
 
     [JSExport]
+    public static bool IsNetworkConnected()
+    {
+        return _networkClient?.IsConnected == true;
+    }
+
+    [JSExport]
+    public static int GetAssignedPlayerId()
+    {
+        return _networkClient?.PlayerId ?? 0;
+    }
+
+    [JSExport]
+    public static void RequestMatchStart()
+    {
+        if (_networkClient?.RequestStartMatch() != true)
+        {
+            throw new InvalidOperationException(
+                "Cannot request match start: network client is not connected.");
+        }
+    }
+
+    [JSExport]
     public static bool Frame(double deltaSeconds)
     {
         var session = _session;
@@ -149,7 +180,7 @@ public static partial class BrowserEntryPoint
         {
             return false;
         }
-
+        _networkClient?.Update();
         return session.Frame(deltaSeconds);
     }
 
@@ -158,7 +189,9 @@ public static partial class BrowserEntryPoint
     {
         var session = _session;
         _session = null;
-
+        _networkClient?.Dispose();
+        _networkClient = null;
         session?.Shutdown();
+
     }
 }
