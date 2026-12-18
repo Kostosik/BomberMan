@@ -35,17 +35,39 @@ internal static class Program
         await using var app = builder.Build();
         app.UseDefaultFiles();
         app.UseStaticFiles();
+
+        var allowedOrigins = new HashSet<string>(
+    StringComparer.OrdinalIgnoreCase)
+{
+    "http://localhost:8090",
+    "http://127.0.0.1:8090",
+    "http://localhost:8080",
+    "http://127.0.0.1:8080"
+};
+
+        var configuredOrigins =
+            Environment.GetEnvironmentVariable(
+                "BOMBERMAN_ALLOWED_ORIGINS");
+
+        if (!string.IsNullOrWhiteSpace(configuredOrigins))
+        {
+            foreach (var origin in configuredOrigins.Split(
+                         ';',
+                         StringSplitOptions.RemoveEmptyEntries |
+                         StringSplitOptions.TrimEntries))
+            {
+                allowedOrigins.Add(origin);
+            }
+        }
+
+
         app.UseWebSocketTransport(
             "/network",
             transport,
             options =>
             {
-                options.AllowedOrigins.Add("http://localhost:8080");
-                options.AllowedOrigins.Add("http://127.0.0.1:8080");
-
-                // Оставляем поддержку существующего dev-режима через serve.ps1.
-                options.AllowedOrigins.Add("http://localhost:8090");
-                options.AllowedOrigins.Add("http://127.0.0.1:8090");
+                foreach (var origin in allowedOrigins)
+                    options.AllowedOrigins.Add(origin);
             });
 
         networkSession.ConnectionAccepted += connection =>
