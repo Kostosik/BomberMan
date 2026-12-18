@@ -1,4 +1,5 @@
 ﻿using Engine.Networking.Connections;
+using GameProject.Game.Networking;
 
 namespace GameProject.Server.Lobby;
 
@@ -36,15 +37,14 @@ internal sealed class ServerLobby
     }
 
     public bool TryJoin(
-        ConnectionId connectionId,
-        out int playerId)
+    ConnectionId connectionId,
+    out int playerId)
     {
         playerId = 0;
 
-        if (!connectionId.IsValid || IsRosterLocked)
+        if (!connectionId.IsValid)
             return false;
 
-        // Повторное добавление того же подключения не создаёт игрока.
         if (_playerIdsByConnection.TryGetValue(
                 connectionId,
                 out playerId))
@@ -52,10 +52,35 @@ internal sealed class ServerLobby
             return true;
         }
 
+        // Во время матча разрешаем занять только освободившийся
+        // слот одного из участников текущего состава.
+        if (IsRosterLocked)
+        {
+            foreach (var reservedPlayerId in _rosterPlayerIds)
+            {
+                if (_connectionsByPlayerId.ContainsKey(reservedPlayerId))
+                    continue;
+
+                playerId = reservedPlayerId;
+
+                _playerIdsByConnection.Add(
+                    connectionId,
+                    playerId);
+
+                _connectionsByPlayerId.Add(
+                    playerId,
+                    connectionId);
+
+                return true;
+            }
+
+            return false;
+        }
+
         if (PlayerCount >= MaxPlayers)
             return false;
 
-        // Выбираем первый свободный Player ID.
+        // В обычном Lobby выбираем первый свободный ID.
         for (int candidate = 1; candidate <= MaxPlayers; candidate++)
         {
             if (_rosterPlayerIds.Contains(candidate))
@@ -120,5 +145,35 @@ internal sealed class ServerLobby
         playerIds = GetPlayerIds();
 
         return true;
+    }
+
+    public void ResetAfterMatch()
+    {
+        if (!IsRosterLocked)
+        {
+            throw new InvalidOperationException(
+                "Cannot reset lobby before a match has started.");
+        }
+
+        // Убираем участников, которые отключились во время матча.
+        // Подключённые игроки сохраняют свои Player ID.
+        var disconnectedPlayerIds = _rosterPlayerIds
+            .Where(playerId =>
+                !_connectionsByPlayerId.ContainsKey(playerId))
+            .ToArray();
+
+        foreach (var playerId in disconnectedPlayerIds)
+            _rosterPlayerIds.Remove(playerId);
+
+        IsRosterLocked = false;
+    }
+
+    public LobbyPlayerSnapshot[] GetPlayers()
+    {
+        return _rosterPlayerIds
+            .Select(playerId => new LobbyPlayerSnapshot(
+                playerId,
+                _connectionsByPlayerId.ContainsKey(playerId)))
+            .ToArray();
     }
 }

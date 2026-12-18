@@ -21,18 +21,25 @@ internal sealed class BomberManServerGame : EngineGame
 
     private BomberManSimulationSetup? _simulationSetup;
     private GameInputPacketHandler? _inputHandler;
+    private readonly CancellationTokenSource _matchLifetime;
 
+    private readonly MatchReplicationSequence _replicationSequence;
     public BomberManServerGame(
         EngineRuntime runtime,
         NetworkSession networkSession,
         IReadOnlyList<int> playerIds,
-        ServerLobby lobby)
+        ServerLobby lobby, CancellationTokenSource matchLifetime,
+MatchReplicationSequence replicationSequence)
         : base(runtime)
     {
         ArgumentNullException.ThrowIfNull(networkSession);
         ArgumentNullException.ThrowIfNull(playerIds);
         ArgumentNullException.ThrowIfNull(lobby);
+        ArgumentNullException.ThrowIfNull(matchLifetime);
+        ArgumentNullException.ThrowIfNull(replicationSequence);
 
+        _matchLifetime = matchLifetime;
+        _replicationSequence = replicationSequence;
         if (playerIds.Count is < 2 or > 4)
             throw new ArgumentException(
                 "A match requires two to four players.",
@@ -60,7 +67,8 @@ internal sealed class BomberManServerGame : EngineGame
         var snapshotBroadcast = new MatchSnapshotBroadcastSystem(
             _networkSession,
             _simulationSetup.Session,
-            snapshotCapture);
+            snapshotCapture,
+            _replicationSequence);
 
         Runtime.Scheduler.Add(
             snapshotBroadcast,
@@ -68,10 +76,11 @@ internal sealed class BomberManServerGame : EngineGame
             .After<MatchSystem>();
 
         var explosionBroadcast = new ExplosionEventBroadcastSystem(
-    _networkSession,
-    Runtime.EcsWorld,
-    _simulationSetup.Session.Board,
-    _simulationSetup.ExplosionResult);
+            _networkSession,
+            Runtime.EcsWorld,
+            _simulationSetup.Session.Board,
+            _simulationSetup.ExplosionResult,
+            _replicationSequence);
 
         Runtime.Scheduler.Add(
             explosionBroadcast,
@@ -97,6 +106,19 @@ internal sealed class BomberManServerGame : EngineGame
     protected override void OnUpdate(TimeSnapshot time)
     {
         _networkSession.Update();
+
+        var match = _simulationSetup?.Session.Match;
+
+        if (match?.Phase != MatchPhase.Finished ||
+            _matchLifetime.IsCancellationRequested)
+        {
+            return;
+        }
+
+        Console.WriteLine(
+            $"Match finished. Result={match.Result}. Returning to lobby.");
+
+        _matchLifetime.Cancel();
     }
 
     protected override void OnShutdown()

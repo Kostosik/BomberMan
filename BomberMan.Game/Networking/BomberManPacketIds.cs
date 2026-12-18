@@ -4,7 +4,7 @@ public static class BomberManPacketIds
 {
     public const ushort StartMatch = 2;
     public const ushort PlayerAssigned = 3;
-
+    public const ushort LobbyState = 4;
     public const ushort MoveDirection = 10;
     public const ushort PlaceBomb = 11;
 

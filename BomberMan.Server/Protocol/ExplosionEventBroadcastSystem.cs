@@ -18,7 +18,7 @@ internal sealed class ExplosionEventBroadcastSystem : IFixedUpdateSystem
     private readonly NetworkSession _networkSession;
     private readonly BoardState _board;
     private readonly ExplosionBatchResult _result;
-
+    private readonly MatchReplicationSequence _replicationSequence;
     private readonly ReadOnlyQuery<BombComponent> _bombQuery;
 
     private readonly HashSet<EntityId> _detonatedBombIds = new();
@@ -29,19 +29,20 @@ internal sealed class ExplosionEventBroadcastSystem : IFixedUpdateSystem
     private readonly SerializationContext _serializationContext =
         SerializationContext.Default;
 
-    private ulong _sequence;
 
     public ExplosionEventBroadcastSystem(
         NetworkSession networkSession,
         World world,
         BoardState board,
-        ExplosionBatchResult result)
+        ExplosionBatchResult result, MatchReplicationSequence replicationSequence)
     {
         ArgumentNullException.ThrowIfNull(networkSession);
         ArgumentNullException.ThrowIfNull(world);
         ArgumentNullException.ThrowIfNull(board);
         ArgumentNullException.ThrowIfNull(result);
+        ArgumentNullException.ThrowIfNull(replicationSequence);
 
+        _replicationSequence = replicationSequence;
         _networkSession = networkSession;
         _board = board;
         _result = result;
@@ -109,7 +110,7 @@ internal sealed class ExplosionEventBroadcastSystem : IFixedUpdateSystem
         }
 
         var explosionEvent = new BomberManExplosionEvent(
-            checked(++_sequence),
+            _replicationSequence.Next(),
             _board.Width,
             _board.Height,
             _result.AffectedCells.ToArray(),

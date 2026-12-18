@@ -13,7 +13,7 @@ internal sealed class MatchSnapshotBroadcastSystem : IFixedUpdateSystem
 {
     private static readonly Fixed32 SnapshotInterval =
         Fixed32.FromRatio(1, 20);
-
+    private readonly MatchReplicationSequence _replicationSequence;
     private readonly NetworkSession _networkSession;
     private readonly GameSession _gameSession;
     private readonly BomberManMatchSnapshotCapture _capture;
@@ -24,17 +24,18 @@ internal sealed class MatchSnapshotBroadcastSystem : IFixedUpdateSystem
         SerializationContext.Default;
 
     private Fixed32 _elapsed;
-    private ulong _sequence;
 
     public MatchSnapshotBroadcastSystem(
         NetworkSession networkSession,
         GameSession gameSession,
-        BomberManMatchSnapshotCapture capture)
+        BomberManMatchSnapshotCapture capture, MatchReplicationSequence replicationSequence)
     {
         ArgumentNullException.ThrowIfNull(networkSession);
         ArgumentNullException.ThrowIfNull(gameSession);
         ArgumentNullException.ThrowIfNull(capture);
+        ArgumentNullException.ThrowIfNull(replicationSequence);
 
+        _replicationSequence = replicationSequence;
         _networkSession = networkSession;
         _gameSession = gameSession;
         _capture = capture;
@@ -60,11 +61,9 @@ internal sealed class MatchSnapshotBroadcastSystem : IFixedUpdateSystem
         while (_elapsed >= SnapshotInterval)
             _elapsed -= SnapshotInterval;
 
-        _sequence++;
-
         var snapshot = _capture.Capture(
             _gameSession,
-            _sequence);
+            _replicationSequence.Next());
 
         var payload = BinarySerializer.Serialize(
             snapshot,
