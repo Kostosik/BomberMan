@@ -35,6 +35,7 @@ public sealed class MatchSystem : IFixedUpdateSystem
 
         int aliveCount = 0;
         int lastAlivePlayerId = 0;
+        bool hasPendingReconnect = false;
 
         foreach (var item in _players)
         {
@@ -46,9 +47,20 @@ public sealed class MatchSystem : IFixedUpdateSystem
             if (!player.IsAlive)
                 continue;
 
+            if (player.IsAwaitingReconnect)
+            {
+                hasPendingReconnect = true;
+                continue;
+            }
+
             aliveCount++;
             lastAlivePlayerId = player.PlayerId;
         }
+
+        // Пока хотя бы один живой игрок ожидает переподключения,
+        // матч не должен определять победителя.
+        if (hasPendingReconnect)
+            return;
 
         if (aliveCount == 0)
         {

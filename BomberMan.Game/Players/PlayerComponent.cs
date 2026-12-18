@@ -7,7 +7,7 @@ public struct PlayerComponent : IDeterministicState
     public int PlayerId { get; }
     public int PlayerSlot { get; }
     public PlayerLifeState LifeState { get; private set; }
-
+    public bool IsAwaitingReconnect { get; private set; }
     public bool IsAlive => LifeState == PlayerLifeState.Alive;
 
     public PlayerComponent(int playerId, int playerSlot)
@@ -23,12 +23,19 @@ public struct PlayerComponent : IDeterministicState
         LifeState = PlayerLifeState.Alive;
     }
 
+    public void SetAwaitingReconnect(bool value)
+    {
+        IsAwaitingReconnect = IsAlive && value;
+    }
+
     public bool Eliminate()
     {
         if (!IsAlive)
             return false;
 
         LifeState = PlayerLifeState.Eliminated;
+        IsAwaitingReconnect = false;
+
         return true;
     }
 
@@ -37,5 +44,6 @@ public struct PlayerComponent : IDeterministicState
         hasher.AddInt32(PlayerId);
         hasher.AddByte((byte)LifeState);
         hasher.AddInt32(PlayerSlot);
+        hasher.AddBool(IsAwaitingReconnect);
     }
 }

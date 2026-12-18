@@ -9,7 +9,7 @@ using GameProject.Server.Lobby;
 
 namespace GameProject.Server;
 
-public sealed class DisconnectedPlayerTimeoutSystem : IFixedUpdateSystem
+internal sealed class DisconnectedPlayerTimeoutSystem : IFixedUpdateSystem
 {
     private readonly Query<
         PlayerComponent,
@@ -69,12 +69,12 @@ public sealed class DisconnectedPlayerTimeoutSystem : IFixedUpdateSystem
 
             if (_lobby.IsPlayerConnected(playerId))
             {
-                // Игрок вернулся до истечения таймаута.
+                player.SetAwaitingReconnect(false);
                 _elapsedByPlayer.Remove(playerId);
                 continue;
             }
 
-            // Отключённый игрок не должен продолжать движение
+            // Отключённый игрок не должен двигаться
             // или выполнять оставшиеся команды.
             movement.SetDesiredDirection(PlayerDirection.None);
             placementRequest.Consume();
@@ -82,9 +82,14 @@ public sealed class DisconnectedPlayerTimeoutSystem : IFixedUpdateSystem
 
             if (!player.IsAlive)
             {
+                player.SetAwaitingReconnect(false);
                 _elapsedByPlayer.Remove(playerId);
                 continue;
             }
+
+            // Игрок остаётся участником матча,
+            // но временно ожидает переподключения.
+            player.SetAwaitingReconnect(true);
 
             var elapsed =
                 _elapsedByPlayer.GetValueOrDefault(playerId) + delta;

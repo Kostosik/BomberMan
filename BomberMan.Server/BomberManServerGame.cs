@@ -7,6 +7,7 @@ using Engine.Runtime;
 using Engine.Simulations;
 using GameProject.Game.Explosions;
 using GameProject.Game.Match;
+using GameProject.Game.Players;
 using GameProject.Game.Runtime;
 using GameProject.Game.Session;
 using GameProject.Server.Lobby;
@@ -61,6 +62,7 @@ MatchReplicationSequence replicationSequence)
             Runtime.Simulation,
             Runtime.Scheduler,
             _playerIds);
+
         Runtime.Scheduler.Add(
             new DisconnectedPlayerTimeoutSystem(
                 Runtime.EcsWorld,
@@ -68,7 +70,9 @@ MatchReplicationSequence replicationSequence)
                 _lobby,
                 Fixed32.FromInt(10)),
             SystemPhase.FixedUpdate)
+            .Before<PlayerMovementSystem>()
             .Before<MatchSystem>();
+
         var snapshotCapture = new BomberManMatchSnapshotCapture(
     Runtime.EcsWorld);
 
