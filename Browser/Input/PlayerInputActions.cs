@@ -10,32 +10,28 @@ public sealed class PlayerInputActions
     public InputAction Left { get; }
     public InputAction Right { get; }
     public InputAction PlaceBomb { get; }
+
     public PlayerInputActions(
-        int playerId,
         InputActionMap actionMap,
         string up,
         string down,
         string left,
-        string right, string placeBomb)
+        string right,
+        string placeBomb)
     {
-        if (playerId <= 0)
-            throw new ArgumentOutOfRangeException(nameof(playerId));
-
         ArgumentNullException.ThrowIfNull(actionMap);
 
-        Up = new InputAction($"Player{playerId}.MoveUp");
-        Down = new InputAction($"Player{playerId}.MoveDown");
-        Left = new InputAction($"Player{playerId}.MoveLeft");
-        Right = new InputAction($"Player{playerId}.MoveRight");
-        PlaceBomb = new InputAction($"Player{playerId}.PlaceBomb");
+        Up = new InputAction("Player.MoveUp");
+        Down = new InputAction("Player.MoveDown");
+        Left = new InputAction("Player.MoveLeft");
+        Right = new InputAction("Player.MoveRight");
+        PlaceBomb = new InputAction("Player.PlaceBomb");
 
-        actionMap.Bind(
-            PlaceBomb,
-            new InputBinding(placeBomb));
         actionMap.Bind(Up, new InputBinding(up));
         actionMap.Bind(Down, new InputBinding(down));
         actionMap.Bind(Left, new InputBinding(left));
         actionMap.Bind(Right, new InputBinding(right));
+        actionMap.Bind(PlaceBomb, new InputBinding(placeBomb));
     }
 
     public PlayerDirection ReadDirection(
@@ -44,7 +40,6 @@ public sealed class PlayerInputActions
     {
         ArgumentNullException.ThrowIfNull(input);
 
-        // Новое нажатие имеет приоритет над удерживаемым направлением.
         if (input.IsPressed(Up))
             return PlayerDirection.Up;
 
@@ -57,11 +52,9 @@ public sealed class PlayerInputActions
         if (input.IsPressed(Right))
             return PlayerDirection.Right;
 
-        // Продолжаем выбранное направление, пока кнопка удерживается.
         if (IsDown(input, current))
             return current;
 
-        // При отпускании текущей кнопки выбираем другую удерживаемую.
         if (input.IsDown(Up))
             return PlayerDirection.Up;
 

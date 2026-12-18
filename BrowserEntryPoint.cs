@@ -126,22 +126,32 @@ public static partial class BrowserEntryPoint
 
         try
         {
-            _networkClient?.Dispose();
-
-            _networkClient = new BomberManBrowserNetworkClient(
+            var networkClient = new BomberManBrowserNetworkClient(
                 new Uri(networkUrl, UriKind.Absolute));
 
-            _session = await BrowserGameHost.StartAsync(
-                runtime => new BrowserGame(
-                    runtime,
-                    arenaTextureData,
-                    players34TextureData),
-                new BrowserGraphicsOptions
-                {
-                    CanvasElementId = "game-canvas",
-                    WebGLModuleUrl =
-                        "/_content/Engine.Graphics.WebGL/webgl.js"
-                });
+            _networkClient = networkClient;
+
+            try
+            {
+                _session = await BrowserGameHost.StartAsync(
+                    runtime => new BrowserGame(
+                        runtime,
+                        arenaTextureData,
+                        players34TextureData,
+                        networkClient),
+                    new BrowserGraphicsOptions
+                    {
+                        CanvasElementId = "game-canvas",
+                        WebGLModuleUrl =
+                            "/_content/Engine.Graphics.WebGL/webgl.js"
+                    });
+            }
+            catch
+            {
+                networkClient.Dispose();
+                _networkClient = null;
+                throw;
+            }
         }
         finally
         {
@@ -189,9 +199,10 @@ public static partial class BrowserEntryPoint
     {
         var session = _session;
         _session = null;
-        _networkClient?.Dispose();
-        _networkClient = null;
+
         session?.Shutdown();
 
+        _networkClient?.Dispose();
+        _networkClient = null;
     }
 }

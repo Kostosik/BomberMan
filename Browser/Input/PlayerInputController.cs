@@ -1,46 +1,35 @@
-﻿using Engine.Core.Simulations;
-using Engine.Input;
-using Engine.Simulations;
-using GameProject.Game.Bombs;
+﻿using Engine.Input;
+using GameProject.Browser.Networking;
 using GameProject.Game.Players;
 
 namespace GameProject.Browser.Input;
 
-public sealed class PlayerInputController
+internal sealed class PlayerInputController
 {
-    private readonly int _playerId;
     private readonly IInput _input;
-    private readonly Simulation _simulation;
+    private readonly BomberManBrowserNetworkClient _networkClient;
     private readonly PlayerInputActions _actions;
 
     private PlayerDirection _lastDirection;
 
     public PlayerInputController(
-        int playerId,
         IInput input,
-        Simulation simulation,
+        BomberManBrowserNetworkClient networkClient,
         PlayerInputActions actions)
     {
-        if (playerId <= 0)
-            throw new ArgumentOutOfRangeException(nameof(playerId));
-
         ArgumentNullException.ThrowIfNull(input);
-        ArgumentNullException.ThrowIfNull(simulation);
+        ArgumentNullException.ThrowIfNull(networkClient);
         ArgumentNullException.ThrowIfNull(actions);
 
-        _playerId = playerId;
         _input = input;
-        _simulation = simulation;
+        _networkClient = networkClient;
         _actions = actions;
     }
 
     public void Update()
     {
         if (_input.IsPressed(_actions.PlaceBomb))
-        {
-            _simulation.Submit(
-                new PlaceBombCommand(_playerId));
-        }
+            _networkClient.SendPlaceBomb();
 
         var direction = _actions.ReadDirection(
             _input,
@@ -49,10 +38,7 @@ public sealed class PlayerInputController
         if (direction == _lastDirection)
             return;
 
-        _simulation.Submit(
-            new MovePlayerCommand(
-                _playerId,
-                direction));
+        _networkClient.SendDirection(direction);
 
         _lastDirection = direction;
     }

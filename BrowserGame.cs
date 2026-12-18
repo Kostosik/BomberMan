@@ -20,13 +20,13 @@ using GameProject.Game.Session;
 using GameProject.Game.Visuals;
 using GameProject.Browser.Input;
 using GameProject.Game.Runtime;
+using GameProject.Browser.Networking;
 
 namespace GameProject;
 
 internal sealed class BrowserGame : EngineGame
 {
     private readonly TextureData _players34TextureData;
-    private ReadOnlyQuery<BonusComponent> _bonuses;
 
     private TextureAtlas _bonusAtlas = null!;
     private readonly ExplosionVisualState _explosionVisualState = new();
@@ -74,17 +74,26 @@ internal sealed class BrowserGame : EngineGame
     // Общее визуальное время, используемое для анимации фитилей.
     private double _visualTimeSeconds;
 
-    private GameSession _session = null!;
+    private readonly BomberManBrowserNetworkClient _networkClient;
 
-    private BomberManSimulationSetup? _simulationSetup;
-    private readonly List<(int PlayerId, PlayerInputActions Actions)>
-        _playerActions = new();
+    private BomberManMatchSnapshot? _snapshot;
 
-    private readonly List<PlayerInputController> _playerInputs = new();
+    private PlayerInputActions _playerActions = null!;
+    private PlayerInputController? _playerInput;
 
-    private ReadOnlyQuery<BombComponent> _bombs;
+    private readonly Dictionary<int, (float X, float Y)>
+        _previousPositions = new();
 
-    private readonly Dictionary<int, FixedVector2> _previousPositions = new();
+    private readonly Dictionary<int, (float X, float Y)>
+        _currentPositions = new();
+
+    private readonly HashSet<int> _movingPlayers = new();
+
+    private bool _cameraConfigured;
+
+    private double _snapshotInterpolationElapsed;
+
+    private const double SnapshotInterpolationDuration = 0.05;
 
     private readonly List<TextureHandle> _ownedTextures = new();
     private readonly TextureData _arenaTextureData;
@@ -94,146 +103,157 @@ internal sealed class BrowserGame : EngineGame
     public BrowserGame(
         EngineRuntime runtime,
         TextureData arenaTextureData,
-        TextureData players34TextureData)
+        TextureData players34TextureData,
+        BomberManBrowserNetworkClient networkClient)
         : base(runtime)
     {
         ArgumentNullException.ThrowIfNull(arenaTextureData);
         ArgumentNullException.ThrowIfNull(players34TextureData);
+        ArgumentNullException.ThrowIfNull(networkClient);
 
         _arenaTextureData = arenaTextureData;
         _players34TextureData = players34TextureData;
+        _networkClient = networkClient;
     }
 
     protected override void ConfigureRuntime()
     {
-        _simulationSetup = new BomberManSimulationSetup(
-            Runtime.EcsWorld,
-            Runtime.Simulation,
-            Runtime.Scheduler,
-            [1, 2, 3, 4]);
-
-        _session = _simulationSetup.Session;
-
-        Runtime.Scheduler.Add(
-            new ExplosionVisualCaptureSystem(
-                Runtime.EcsWorld,
-                _session.Board,
-                _simulationSetup.ExplosionResult,
-                _explosionVisualState,
-                TileSize),
-            SystemPhase.FixedUpdate)
-            .After<ExplosionSystem>()
-            .Before<DamageSystem>();
-
-        var playerBindings = new[]
-        {
-        (PlayerId: 1, Up: "Keyboard.W", Down: "Keyboard.S",
-            Left: "Keyboard.A", Right: "Keyboard.D", Bomb: "Keyboard.Space"),
-
-        (PlayerId: 2, Up: "Keyboard.Up", Down: "Keyboard.Down",
-            Left: "Keyboard.Left", Right: "Keyboard.Right", Bomb: "Keyboard.Enter"),
-
-        (PlayerId: 3, Up: "Keyboard.T", Down: "Keyboard.G",
-            Left: "Keyboard.F", Right: "Keyboard.H", Bomb: "Keyboard.R"),
-
-        (PlayerId: 4, Up: "Keyboard.I", Down: "Keyboard.K",
-            Left: "Keyboard.J", Right: "Keyboard.L", Bomb: "Keyboard.P")
-    };
-
-        foreach (var binding in playerBindings)
-        {
-            var actions = new PlayerInputActions(
-                binding.PlayerId,
-                InputActions,
-                binding.Up,
-                binding.Down,
-                binding.Left,
-                binding.Right,
-                binding.Bomb);
-
-            _playerActions.Add((binding.PlayerId, actions));
-        }
-
-        _bombs = Runtime.EcsWorld.QueryBuilder()
-            .BuildReadOnly<BombComponent>();
-
-        _bonuses = Runtime.EcsWorld.QueryBuilder()
-            .BuildReadOnly<BonusComponent>();
+        _playerActions = new PlayerInputActions(
+            InputActions,
+            "Keyboard.W",
+            "Keyboard.S",
+            "Keyboard.A",
+            "Keyboard.D",
+            "Keyboard.Space");
     }
 
     protected override void OnInitialize()
     {
-        foreach (var binding in _playerActions)
-        {
-            _playerInputs.Add(
-                new PlayerInputController(
-                    binding.PlayerId,
-                    Runtime.Services.Input,
-                    Runtime.Simulation,
-                    binding.Actions));
-        }
+        _playerInput = new PlayerInputController(
+            Runtime.Services.Input,
+            _networkClient,
+            _playerActions);
 
         CreateTextures();
-        ConfigureCamera();
 
-        // Сохраняем исходные позиции для интерполяции.
-        foreach (var player in _session.Players)
-        {
-            var position = Runtime.EcsWorld
-                .GetReadOnly<WorldTransform2D>(player.Value)
-                .Position;
-            _playerAnimationTimes[player.Key] = 0.0;
-            _previousPositions[player.Key] = position;
-        }
-
-        _simulationSetup!.StartMatch();
-
-        Console.WriteLine("BomberMan match started.");
+        Console.WriteLine("BomberMan network client initialized.");
     }
 
     protected override void OnUpdate(TimeSnapshot time)
     {
-        _frameDeltaSeconds = System.Math.Clamp(
+        _frameDeltaSeconds = Math.Clamp(
             time.Delta.TotalSeconds,
             0.0,
             0.1);
 
         _visualTimeSeconds += _frameDeltaSeconds;
 
-        _explosionVisualState.Update((float)_frameDeltaSeconds);
+        _explosionVisualState.Update(
+            (float)_frameDeltaSeconds);
 
-        if (_session.Match.Phase != MatchPhase.Running)
-            return;
+        var incomingSnapshot = _networkClient.LatestSnapshot;
 
-        foreach (var input in _playerInputs)
-            input.Update();
+        if (incomingSnapshot is not null &&
+            (_snapshot is null ||
+             incomingSnapshot.Sequence > _snapshot.Sequence))
+        {
+            AcceptSnapshot(incomingSnapshot);
+        }
+
+        _snapshotInterpolationElapsed = Math.Min(
+            _snapshotInterpolationElapsed + _frameDeltaSeconds,
+            SnapshotInterpolationDuration);
+
+        foreach (var playerId in _movingPlayers)
+        {
+            _playerAnimationTimes[playerId] =
+                _playerAnimationTimes.GetValueOrDefault(playerId)
+                + _frameDeltaSeconds;
+        }
+
+        if (_snapshot?.Phase == MatchPhase.Running &&
+            _networkClient.IsConnected &&
+            _networkClient.PlayerId.HasValue)
+        {
+            _playerInput?.Update();
+        }
     }
 
-    protected override void OnFixedUpdate(SimulationTime time)
+    private void AcceptSnapshot(BomberManMatchSnapshot snapshot)
     {
-        // OnFixedUpdate вызывается перед системами Runtime.
-        // Поэтому сохраняем позицию до очередного перемещения.
-        foreach (var player in _session.Players)
-        {
-            var entity = player.Value;
+        var currentPlayerIds = new HashSet<int>();
 
-            if (!Runtime.EcsWorld.Exists(entity))
+        foreach (var player in snapshot.Players.Span)
+        {
+            int playerId = player.PlayerId;
+
+            var newPosition = (player.X, player.Y);
+
+            currentPlayerIds.Add(playerId);
+
+            if (_currentPositions.TryGetValue(
+                    playerId,
+                    out var previousPosition))
+            {
+                _previousPositions[playerId] = previousPosition;
+
+                bool isMoving =
+                    MathF.Abs(newPosition.X - previousPosition.X) > 0.0001f ||
+                    MathF.Abs(newPosition.Y - previousPosition.Y) > 0.0001f;
+
+                if (isMoving)
+                    _movingPlayers.Add(playerId);
+                else
+                {
+                    _movingPlayers.Remove(playerId);
+                    _playerAnimationTimes[playerId] = 0.0;
+                }
+            }
+            else
+            {
+                _previousPositions[playerId] = newPosition;
+                _playerAnimationTimes[playerId] = 0.0;
+            }
+
+            _currentPositions[playerId] = newPosition;
+        }
+
+        foreach (var playerId in _currentPositions.Keys.ToArray())
+        {
+            if (currentPlayerIds.Contains(playerId))
                 continue;
 
-            _previousPositions[player.Key] =
-                Runtime.EcsWorld
-                    .GetReadOnly<WorldTransform2D>(entity)
-                    .Position;
+            _currentPositions.Remove(playerId);
+            _previousPositions.Remove(playerId);
+            _movingPlayers.Remove(playerId);
+            _playerAnimationTimes.Remove(playerId);
+        }
+
+        _snapshot = snapshot;
+        _snapshotInterpolationElapsed = 0.0;
+
+        if (!_cameraConfigured)
+        {
+            ConfigureCamera(
+                snapshot.BoardWidth,
+                snapshot.BoardHeight);
+
+            _cameraConfigured = true;
         }
     }
 
     protected override void OnRender(double interpolationAlpha)
     {
-        RenderBoard();
-        RenderBombs();
-        RenderPlayers(interpolationAlpha);
-        RenderExplosionEffects();
-        RenderBonuses();
+        var snapshot = _snapshot;
+
+        if (snapshot is null)
+            return;
+
+        RenderBoard(snapshot);
+        RenderBombs(snapshot);
+        RenderPlayers(snapshot);
+        RenderExplosionEffects(snapshot.BoardHeight);
+        RenderBonuses(snapshot);
     }
 
     private void CreateTextures()
@@ -517,12 +537,10 @@ internal sealed class BrowserGame : EngineGame
         pixels[index + 3] = alpha;
     }
 
-    private void RenderBonuses()
+    private void RenderBonuses(BomberManMatchSnapshot snapshot)
     {
-        foreach (var item in _bonuses)
+        foreach (var bonus in snapshot.Bonuses.Span)
         {
-            ref readonly var bonus = ref item.Component;
-
             int tileIndex = bonus.Type switch
             {
                 BonusType.BombCapacity => 0,
@@ -535,10 +553,9 @@ internal sealed class BrowserGame : EngineGame
                 (bonus.Cell.X + 0.5f) * TileSize;
 
             float centerY =
-                (_session.Board.Height - bonus.Cell.Y - 0.5f)
+                (snapshot.BoardHeight - bonus.Cell.Y - 0.5f)
                 * TileSize;
 
-            // Небольшое покачивание бонуса над поверхностью.
             float bob = MathF.Sin(
                 (float)_visualTimeSeconds * 4.0f +
                 bonus.Cell.X * 0.7f +
@@ -750,39 +767,37 @@ internal sealed class BrowserGame : EngineGame
 
 
 
-    private void ConfigureCamera()
+    private void ConfigureCamera(int boardWidth, int boardHeight)
     {
         var camera = Runtime.Services.Camera;
 
-        var boardWidth = _session.Board.Width * TileSize;
-        var boardHeight = _session.Board.Height * TileSize;
+        float width = boardWidth * TileSize;
+        float height = boardHeight * TileSize;
 
         var viewport = camera.ViewportSize;
 
         camera.Zoom = MathF.Min(
-            viewport.X / boardWidth,
-            viewport.Y / boardHeight);
+            viewport.X / width,
+            viewport.Y / height);
 
         camera.Position = new Vector2(
-            boardWidth * 0.5f,
-            boardHeight * 0.5f);
+            width * 0.5f,
+            height * 0.5f);
     }
 
-    private void RenderBoard()
+    private void RenderBoard(BomberManMatchSnapshot snapshot)
     {
-        var board = _session.Board;
+        var cells = snapshot.BoardCells.Span;
 
-        for (int y = 0; y < board.Height; y++)
+        for (int y = 0; y < snapshot.BoardHeight; y++)
         {
-            for (int x = 0; x < board.Width; x++)
+            for (int x = 0; x < snapshot.BoardWidth; x++)
             {
-                var cell = board.GetCell(
-                    new BoardCoordinate(x, y));
+                var cell = cells[y * snapshot.BoardWidth + x];
 
                 float left = x * TileSize;
-                float bottom = (board.Height - 1 - y) * TileSize;
+                float bottom = (snapshot.BoardHeight - 1 - y) * TileSize;
 
-                // Четыре варианта травы: индексы 0–3.
                 int floorTileIndex = (x * 3 + y * 5) % GrassTileCount;
 
                 DrawArenaTile(
@@ -792,7 +807,6 @@ internal sealed class BrowserGame : EngineGame
                     TileSize,
                     TileSize);
 
-                // Каменная стена: индекс 4.
                 if (cell == BoardCellType.Solid)
                 {
                     DrawArenaTile(
@@ -850,7 +864,7 @@ internal sealed class BrowserGame : EngineGame
     }
 
 
-    private void RenderExplosionEffects()
+    private void RenderExplosionEffects(int boardHeight)
     {
         foreach (var flame in _explosionVisualState.Flames)
         {
@@ -880,7 +894,7 @@ internal sealed class BrowserGame : EngineGame
                 (flame.Cell.X + 0.5f) * TileSize;
 
             float centerY =
-                (_session.Board.Height - flame.Cell.Y - 0.5f) * TileSize;
+                (boardHeight - flame.Cell.Y - 0.5f) * TileSize;
 
             DrawAtlasTile(
                 _flameAtlas,
@@ -921,23 +935,18 @@ internal sealed class BrowserGame : EngineGame
     }
 
 
-    private void RenderBombs()
+    private void RenderBombs(BomberManMatchSnapshot snapshot)
     {
-        foreach (var item in _bombs)
+        foreach (var bomb in snapshot.Bombs.Span)
         {
-            ref readonly var bomb = ref item.Component;
-
             float centerX =
                 (bomb.Cell.X + 0.5f) * TileSize;
 
             float centerY =
-                (_session.Board.Height - bomb.Cell.Y - 0.5f)
+                (snapshot.BoardHeight - bomb.Cell.Y - 0.5f)
                 * TileSize;
 
-            float remainingFuse = bomb.FuseRemaining.ToFloat();
-
-            // По мере приближения взрыва учащаем мигание.
-            double flashInterval = remainingFuse switch
+            double flashInterval = bomb.FuseRemaining switch
             {
                 > 2.0f => 0.45,
                 > 1.0f => 0.20,
@@ -960,27 +969,17 @@ internal sealed class BrowserGame : EngineGame
         }
     }
 
-    private void RenderPlayers(double interpolationAlpha)
+    private void RenderPlayers(BomberManMatchSnapshot snapshot)
     {
-        var world = Runtime.EcsWorld;
+        float alpha = (float)Math.Clamp(
+            _snapshotInterpolationElapsed /
+                SnapshotInterpolationDuration,
+            0.0,
+            1.0);
 
-        var alpha = Fixed32.FromFloat(
-            (float)System.Math.Clamp(
-                interpolationAlpha,
-                0.0,
-                1.0));
-
-        foreach (var player in _session.Players)
+        foreach (var player in snapshot.Players.Span)
         {
-            var entity = player.Value;
-
-            if (!world.Exists(entity))
-                continue;
-
-            ref readonly var state =
-                ref world.GetReadOnly<PlayerComponent>(entity);
-
-            if (!state.IsAlive)
+            if (player.LifeState != PlayerLifeState.Alive)
                 continue;
 
             TextureAtlas playerAtlas;
@@ -989,7 +988,7 @@ internal sealed class BrowserGame : EngineGame
             int walkATileIndex;
             int walkBTileIndex;
 
-            switch (state.PlayerSlot)
+            switch (player.PlayerSlot)
             {
                 case 0:
                     playerAtlas = _arenaAtlas;
@@ -1021,47 +1020,39 @@ internal sealed class BrowserGame : EngineGame
 
                 default:
                     throw new InvalidOperationException(
-                        $"Unsupported player slot: {state.PlayerSlot}.");
+                        $"Unsupported player slot: {player.PlayerSlot}.");
             }
-
-            var current =
-                world.GetReadOnly<WorldTransform2D>(entity).Position;
 
             var previous = _previousPositions.TryGetValue(
-                player.Key,
-                out var savedPosition)
-                    ? savedPosition
-                    : current;
+                player.PlayerId,
+                out var savedPrevious)
+                    ? savedPrevious
+                    : (player.X, player.Y);
 
-            var position = FixedVector2.Lerp(
-                previous,
-                current,
-                alpha);
+            var current = _currentPositions.TryGetValue(
+                player.PlayerId,
+                out var savedCurrent)
+                    ? savedCurrent
+                    : (player.X, player.Y);
 
-            float centerX = position.X.ToFloat() * TileSize;
-            float centerY = position.Y.ToFloat() * TileSize;
+            float x = previous.X +
+                (current.X - previous.X) * alpha;
 
-            bool isMoving =
-                current.X != previous.X ||
-                current.Y != previous.Y;
+            float y = previous.Y +
+                (current.Y - previous.Y) * alpha;
 
-            int tileIndex;
+            float centerX = x * TileSize;
+            float centerY = y * TileSize;
 
-            if (!isMoving)
-            {
-                _playerAnimationTimes[player.Key] = 0.0;
-                tileIndex = idleTileIndex;
-            }
-            else
+            bool isMoving = _movingPlayers.Contains(player.PlayerId);
+
+            int tileIndex = idleTileIndex;
+
+            if (isMoving)
             {
                 double animationTime =
-                    _playerAnimationTimes.TryGetValue(
-                        player.Key,
-                        out var elapsed)
-                            ? elapsed + _frameDeltaSeconds
-                            : _frameDeltaSeconds;
-
-                _playerAnimationTimes[player.Key] = animationTime;
+                    _playerAnimationTimes.GetValueOrDefault(
+                        player.PlayerId);
 
                 int animationFrame =
                     (int)(animationTime / PlayerAnimationFrameDuration) % 2;
@@ -1083,10 +1074,14 @@ internal sealed class BrowserGame : EngineGame
 
     protected override void OnShutdown()
     {
-        _simulationSetup?.Dispose();
-        _simulationSetup = null;
         _playerAnimationTimes.Clear();
+
+        _previousPositions.Clear();
+        _currentPositions.Clear();
+        _movingPlayers.Clear();
+
         _explosionVisualState.Clear();
+
         foreach (var texture in _ownedTextures)
         {
             if (texture.IsValid)
@@ -1094,8 +1089,7 @@ internal sealed class BrowserGame : EngineGame
         }
 
         _ownedTextures.Clear();
-        _previousPositions.Clear();
 
-        Console.WriteLine("BomberMan match stopped.");
+        Console.WriteLine("BomberMan client stopped.");
     }
 }
