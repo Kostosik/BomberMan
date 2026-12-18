@@ -10,6 +10,6 @@ services:
     environment:
       ASPNETCORE_URLS: "http://0.0.0.0:8080"
       ASPNETCORE_ENVIRONMENT: "Production"
-      BOMBERMAN_ALLOWED_ORIGINS: "http://ÈÌß-ÑÅÐÂÅÐÀ:8080"
+      BOMBERMAN_ALLOWED_ORIGINS: "${BOMBERMAN_ALLOWED_ORIGINS:?Set BOMBERMAN_ALLOWED_ORIGINS in Portainer}"
 
     restart: unless-stopped
