@@ -207,3 +207,56 @@ main {
         min-height: 50vh;
     }
 }
+
+.game-hud {
+    position: absolute;
+    top: 16px;
+    right: 16px;
+    z-index: 5;
+    min-width: 230px;
+    padding: 14px 16px;
+    background: rgba(20, 24, 32, 0.92);
+    border: 1px solid #485365;
+    border-radius: 7px;
+    box-shadow: 0 5px 18px rgba(0, 0, 0, 0.35);
+    pointer-events: none;
+}
+
+    .game-hud[hidden] {
+        display: none;
+    }
+
+.game-hud-heading {
+    margin-bottom: 8px;
+    color: #e5e7eb;
+    font-size: 16px;
+    font-weight: 700;
+    letter-spacing: 1px;
+}
+
+.game-hud-player {
+    margin-bottom: 12px;
+    color: #aab3c1;
+    font-size: 12px;
+}
+
+.game-hud-row {
+    display: flex;
+    justify-content: space-between;
+    gap: 20px;
+    padding: 6px 0;
+    color: #c7ced8;
+    font-size: 13px;
+}
+
+    .game-hud-row strong {
+        color: #f4f5f7;
+    }
+
+        .game-hud-row strong.ready {
+            color: #78e69b;
+        }
+
+        .game-hud-row strong.locked {
+            color: #8993a2;
+        }

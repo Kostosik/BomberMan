@@ -54,6 +54,31 @@
 
         <section class="game-area">
             <canvas id="game-canvas"></canvas>
+
+            <aside id="game-hud" class="game-hud" hidden>
+                <div class="game-hud-heading">BONUSES</div>
+
+                <div id="hud-player" class="game-hud-player">
+                    PLAYER
+                </div>
+
+                <div class="game-hud-row">
+                    <span>Bomb capacity</span>
+                    <strong id="hud-bombs">+0</strong>
+                </div>
+
+                <div class="game-hud-row">
+                    <span>Blast radius</span>
+                    <strong id="hud-radius">+0</strong>
+                </div>
+
+                <div class="game-hud-row">
+                    <span>Bomb throw</span>
+                    <strong id="hud-throw" class="locked">
+                        LOCKED
+                    </strong>
+                </div>
+            </aside>
         </section>
     </main>
 

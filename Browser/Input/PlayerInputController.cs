@@ -28,19 +28,23 @@ internal sealed class PlayerInputController
 
     public void Update()
     {
-        if (_input.IsPressed(_actions.PlaceBomb))
-            _networkClient.SendPlaceBomb();
-        if (_input.IsPressed(_actions.ThrowBomb))
-            _networkClient.SendThrowBomb();
+        // Сначала отправляем новое направление.
+        // Если E нажата одновременно с WASD, сервер должен
+        // получить новое направление до команды броска.
         var direction = _actions.ReadDirection(
             _input,
             _lastDirection);
 
-        if (direction == _lastDirection)
-            return;
+        if (direction != _lastDirection)
+        {
+            _networkClient.SendDirection(direction);
+            _lastDirection = direction;
+        }
 
-        _networkClient.SendDirection(direction);
+        if (_input.IsPressed(_actions.PlaceBomb))
+            _networkClient.SendPlaceBomb();
 
-        _lastDirection = direction;
+        if (_input.IsPressed(_actions.ThrowBomb))
+            _networkClient.SendThrowBomb();
     }
 }

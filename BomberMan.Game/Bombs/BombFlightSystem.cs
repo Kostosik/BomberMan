@@ -92,11 +92,10 @@ public sealed class BombFlightSystem : IFixedUpdateSystem
 
             bomb.Land(landingCell);
 
-            // После приземления включаем обычные столкновения бомбы.
-            // Владелец может свободно пройти через собственную брошенную бомбу.
+            // После приземления бомба снова становится физическим
+            // препятствием для всех игроков, включая владельца.
             collider.CollisionMask =
-                GamePhysicsLayers.BombCollisionMask &
-                ~bomb.OwnerCollisionLayer;
+                GamePhysicsLayers.BombCollisionMask;
 
             _landed.Add(item.Entity);
 

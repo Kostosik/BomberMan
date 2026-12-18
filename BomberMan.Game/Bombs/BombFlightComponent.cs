@@ -10,7 +10,7 @@ public struct BombFlightComponent : IDeterministicState
     public BoardCoordinate LaunchCell { get; }
     public PlayerDirection Direction { get; }
     public int MaxDistance { get; }
-
+    public BoardCoordinate TargetCell { get; }
     public FixedVector2 StartPosition { get; }
     public FixedVector2 TargetPosition { get; }
 
@@ -60,7 +60,7 @@ public struct BombFlightComponent : IDeterministicState
         Direction = direction;
         MaxDistance = maxDistance;
         StartPosition = startPosition;
-
+        TargetCell = targetCell;
         TargetPosition = new FixedVector2(
             Fixed32.FromInt(targetCell.X) +
                 Fixed32.FromRatio(1, 2),
@@ -95,5 +95,7 @@ public struct BombFlightComponent : IDeterministicState
 
         hasher.AddFixed32(Elapsed);
         hasher.AddFixed32(Duration);
+        hasher.AddInt32(TargetCell.X);
+        hasher.AddInt32(TargetCell.Y);
     }
 }

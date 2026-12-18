@@ -6,7 +6,11 @@ const statusElement = document.getElementById("status");
 const errorOutput = document.getElementById("error-output");
 const startMatchButton =
     document.getElementById("start-match-button");
-
+const gameHud = document.getElementById("game-hud");
+const hudPlayer = document.getElementById("hud-player");
+const hudBombs = document.getElementById("hud-bombs");
+const hudRadius = document.getElementById("hud-radius");
+const hudThrow = document.getElementById("hud-throw");
 const lobbyConnectionStatus =
     document.getElementById("lobby-connection-status");
 
@@ -33,6 +37,47 @@ let previousTimestamp = null;
 let players34TextureLoaded = false;
 function setStatus(value) {
     statusElement.textContent = value;
+}
+
+function updateGameHud() {
+    if (!browserEntryPoint) {
+        gameHud.hidden = true;
+        return;
+    }
+
+    const state = JSON.parse(
+        browserEntryPoint.GetMatchHudStateJson());
+
+    if (!state.isMatchRunning || !state.player) {
+        gameHud.hidden = true;
+        return;
+    }
+
+    const player = state.player;
+
+    gameHud.hidden = false;
+
+    hudPlayer.textContent =
+        `PLAYER ${player.playerNumber}`;
+
+    hudBombs.textContent =
+        `+${player.extraBombs}`;
+
+    hudRadius.textContent =
+        `+${player.extraBlastRadius}`;
+
+    hudThrow.textContent =
+        player.canThrowBomb
+            ? "READY [E]"
+            : "LOCKED";
+
+    hudThrow.classList.toggle(
+        "ready",
+        player.canThrowBomb);
+
+    hudThrow.classList.toggle(
+        "locked",
+        !player.canThrowBomb);
 }
 
 function updateLobbyUi() {
@@ -263,7 +308,7 @@ function stopAnimationLoop() {
 
 function stopGame() {
     stopAnimationLoop();
-
+    gameHud.hidden = true;
     try {
         browserEntryPoint?.Stop();
         updateLobbyUi();
@@ -308,6 +353,8 @@ function frame(timestamp) {
 
         if (timestamp - lastLobbyUiUpdate >= 250) {
             updateLobbyUi();
+            updateGameHud();
+
             lastLobbyUiUpdate = timestamp;
         }
 

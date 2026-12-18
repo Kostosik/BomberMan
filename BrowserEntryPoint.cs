@@ -3,6 +3,7 @@ using Engine.Graphics.Resources;
 using Engine.Hosting.Browser;
 using Engine.Runtime;
 using GameProject.Browser.Networking;
+using GameProject.Game.Match;
 using System.Runtime.InteropServices.JavaScript;
 using System.Runtime.Versioning;
 using System.Text.Json;
@@ -62,6 +63,56 @@ public static partial class BrowserEntryPoint
                         })
                         .ToArray()
                 }
+        });
+    }
+
+    [JSExport]
+    public static string GetMatchHudStateJson()
+    {
+        var client = _networkClient;
+        var snapshot = client?.LatestSnapshot;
+        var playerId = client?.PlayerId;
+
+        if (snapshot is null ||
+            snapshot.Phase != MatchPhase.Running ||
+            !playerId.HasValue)
+        {
+            return JsonSerializer.Serialize(new
+            {
+                isMatchRunning = false,
+                player = (object?)null
+            });
+        }
+
+        object? playerState = null;
+
+        foreach (var player in snapshot.Players.Span)
+        {
+            if (player.PlayerId != playerId.Value)
+                continue;
+
+            playerState = new
+            {
+                playerNumber = player.PlayerSlot + 1,
+
+                extraBombs = Math.Max(
+                    0,
+                    player.MaxActiveBombs - 1),
+
+                extraBlastRadius = Math.Max(
+                    0,
+                    player.BlastRadius - 1),
+
+                canThrowBomb = player.CanThrowBomb
+            };
+
+            break;
+        }
+
+        return JsonSerializer.Serialize(new
+        {
+            isMatchRunning = true,
+            player = playerState
         });
     }
 
