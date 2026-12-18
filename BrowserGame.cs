@@ -18,6 +18,8 @@ using GameProject.Game.Match;
 using GameProject.Game.Players;
 using GameProject.Game.Session;
 using GameProject.Game.Visuals;
+using GameProject.Browser.Input;
+using GameProject.Game.Runtime;
 
 namespace GameProject;
 
@@ -73,7 +75,8 @@ internal sealed class BrowserGame : EngineGame
     private double _visualTimeSeconds;
 
     private GameSession _session = null!;
-    private BoardPhysicsMap _boardPhysics = null!;
+
+    private BomberManSimulationSetup? _simulationSetup;
     private readonly List<(int PlayerId, PlayerInputActions Actions)>
         _playerActions = new();
 
@@ -82,8 +85,6 @@ internal sealed class BrowserGame : EngineGame
     private ReadOnlyQuery<BombComponent> _bombs;
 
     private readonly Dictionary<int, FixedVector2> _previousPositions = new();
-
-    private readonly List<CommandHandlerSubscription> _commandSubscriptions = new();
 
     private readonly List<TextureHandle> _ownedTextures = new();
     private readonly TextureData _arenaTextureData;
@@ -105,38 +106,28 @@ internal sealed class BrowserGame : EngineGame
 
     protected override void ConfigureRuntime()
     {
-        var world = Runtime.EcsWorld;
+        _simulationSetup = new BomberManSimulationSetup(
+            Runtime.EcsWorld,
+            Runtime.Simulation,
+            Runtime.Scheduler,
+            [1, 2, 3, 4]);
 
-        // Создаём начальное игровое состояние до Runtime.Initialize().
-        _session = new GameSession(
-            world,
-            [1, 2, 3, 4],
-            Fixed32.FromInt(4));
+        _session = _simulationSetup.Session;
 
-        _boardPhysics = new BoardPhysicsMap(
-            world,
-            _session.Board);
-
-        // Runtime уже зарегистрировал ECS World и остальные
-        // собственные детерминированные состояния.
-        Runtime.Simulation.RegisterDeterministicState(_session.Board);
-        Runtime.Simulation.RegisterDeterministicState(_session.Match);
-
-        // Привязки локальных игроков.
         var playerBindings = new[]
         {
-            (PlayerId: 1, Up: "Keyboard.W", Down: "Keyboard.S",
-                Left: "Keyboard.A", Right: "Keyboard.D", Bomb: "Keyboard.Space"),
+        (PlayerId: 1, Up: "Keyboard.W", Down: "Keyboard.S",
+            Left: "Keyboard.A", Right: "Keyboard.D", Bomb: "Keyboard.Space"),
 
-            (PlayerId: 2, Up: "Keyboard.Up", Down: "Keyboard.Down",
-                Left: "Keyboard.Left", Right: "Keyboard.Right", Bomb: "Keyboard.Enter"),
+        (PlayerId: 2, Up: "Keyboard.Up", Down: "Keyboard.Down",
+            Left: "Keyboard.Left", Right: "Keyboard.Right", Bomb: "Keyboard.Enter"),
 
-            (PlayerId: 3, Up: "Keyboard.T", Down: "Keyboard.G",
-                Left: "Keyboard.F", Right: "Keyboard.H", Bomb: "Keyboard.R"),
+        (PlayerId: 3, Up: "Keyboard.T", Down: "Keyboard.G",
+            Left: "Keyboard.F", Right: "Keyboard.H", Bomb: "Keyboard.R"),
 
-            (PlayerId: 4, Up: "Keyboard.I", Down: "Keyboard.K",
-                Left: "Keyboard.J", Right: "Keyboard.L", Bomb: "Keyboard.P")
-        };
+        (PlayerId: 4, Up: "Keyboard.I", Down: "Keyboard.K",
+            Left: "Keyboard.J", Right: "Keyboard.L", Bomb: "Keyboard.P")
+    };
 
         foreach (var binding in playerBindings)
         {
@@ -152,124 +143,8 @@ internal sealed class BrowserGame : EngineGame
             _playerActions.Add((binding.PlayerId, actions));
         }
 
-        // Обработчики команд регистрируются до запуска Simulation.
-        _commandSubscriptions.Add(
-            Runtime.Simulation.CommandDispatcher.Register(
-                new MovePlayerCommandHandler(world, _session.Match)));
-
-        _commandSubscriptions.Add(
-            Runtime.Simulation.CommandDispatcher.Register(
-                new PlaceBombCommandHandler(world, _session.Match)));
-
-        // Общий результат всех взрывов одного фиксированного шага.
-        var explosionResult = new ExplosionBatchResult();
-
-        var bonusRandom = new BonusDropRandomState(
-    unchecked((ulong)Random.Shared.NextInt64()));
-
-        Runtime.Simulation.RegisterDeterministicState(bonusRandom);
-
-        // Запрос будет разрешать хранилище динамически,
-        // когда в ECS появятся первые бомбы.
-        _bombs = world.QueryBuilder()
+        _bombs = Runtime.EcsWorld.QueryBuilder()
             .BuildReadOnly<BombComponent>();
-        _bonuses = world.QueryBuilder()
-            .BuildReadOnly<BonusComponent>();
-        // Системы игровой симуляции.
-        Runtime.Scheduler.Add(
-            new PlayerMovementSystem(
-                world,
-                _session.Board,
-                _session.Match),
-            SystemPhase.FixedUpdate)
-            .Before<PhysicsSystem2D>();
-
-        Runtime.Scheduler.Add(
-            new BombFuseSystem(
-                world,
-                _session.Match),
-            SystemPhase.FixedUpdate)
-            .After<PlayerMovementSystem>()
-            .Before<PhysicsSystem2D>();
-
-        Runtime.Scheduler.Add(
-            new BombPlacementSystem(
-                world,
-                _session.Board,
-                _session.Match,
-                Fixed32.FromInt(3)),
-            SystemPhase.FixedUpdate)
-            .After<BombFuseSystem>()
-            .After<PhysicsSystem2D>();
-
-        Runtime.Scheduler.Add(
-            new ExplosionSystem(
-                world,
-                _session.Board,
-                explosionResult,
-                _session.Match),
-            SystemPhase.FixedUpdate)
-            .After<BombPlacementSystem>();
-
-        Runtime.Scheduler.Add(
-            new ExplosionVisualCaptureSystem(
-                world,
-                _session.Board,
-                explosionResult,
-                _explosionVisualState,
-                TileSize),
-            SystemPhase.FixedUpdate)
-            .After<ExplosionSystem>()
-            .Before<DamageSystem>();
-
-        Runtime.Scheduler.Add(
-            new DamageSystem(
-                world,
-                _session.Board.Height,
-                explosionResult),
-            SystemPhase.FixedUpdate)
-            .After<ExplosionSystem>();
-
-        Runtime.Scheduler.Add(
-            new BonusDropSystem(
-                world,
-                _session.Board,
-                explosionResult,
-                bonusRandom),
-            SystemPhase.FixedUpdate)
-            .After<DamageSystem>()
-            .Before<BlockDestructionSystem>();
-
-        Runtime.Scheduler.Add(
-            new BlockDestructionSystem(
-                _session.Board,
-                explosionResult,
-                _boardPhysics),
-            SystemPhase.FixedUpdate)
-            .After<DamageSystem>();
-
-        Runtime.Scheduler.Add(
-            new BonusPickupSystem(
-                world,
-                _session.Match,
-                _session.Board.Height),
-            SystemPhase.FixedUpdate)
-            .After<BlockDestructionSystem>()
-            .Before<BombRemovalSystem>();
-
-        Runtime.Scheduler.Add(
-            new BombRemovalSystem(
-                world,
-                explosionResult),
-            SystemPhase.FixedUpdate)
-            .After<BlockDestructionSystem>();
-
-        Runtime.Scheduler.Add(
-            new MatchSystem(
-                world,
-                _session.Match),
-            SystemPhase.FixedUpdate)
-            .After<BombRemovalSystem>();
     }
 
     protected override void OnInitialize()
@@ -297,8 +172,7 @@ internal sealed class BrowserGame : EngineGame
             _previousPositions[player.Key] = position;
         }
 
-        _session.BeginPreparing();
-        _session.Start();
+        _simulationSetup!.StartMatch();
 
         Console.WriteLine("BomberMan match started.");
     }
@@ -1195,10 +1069,8 @@ internal sealed class BrowserGame : EngineGame
 
     protected override void OnShutdown()
     {
-        foreach (var subscription in _commandSubscriptions)
-            subscription.Dispose();
-
-        _commandSubscriptions.Clear();
+        _simulationSetup?.Dispose();
+        _simulationSetup = null;
         _playerAnimationTimes.Clear();
         _explosionVisualState.Clear();
         foreach (var texture in _ownedTextures)

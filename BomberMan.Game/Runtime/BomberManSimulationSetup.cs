@@ -1,0 +1,153 @@
+﻿using Engine.Core.Commands;
+using Engine.Core.Math;
+using Engine.Core.Systems;
+using Engine.ECS;
+using Engine.Physics;
+using Engine.Simulations;
+using GameProject.Game.Board;
+using GameProject.Game.Bombs;
+using GameProject.Game.Explosions;
+using GameProject.Game.Match;
+using GameProject.Game.Players;
+using GameProject.Game.Session;
+
+namespace GameProject.Game.Runtime;
+
+public sealed class BomberManSimulationSetup : IDisposable
+{
+    private readonly List<CommandHandlerSubscription>
+        _commandSubscriptions = new();
+
+    private bool _disposed;
+
+    public GameSession Session { get; }
+
+    public BomberManSimulationSetup(
+        World world,
+        Simulation simulation,
+        SystemScheduler scheduler,
+        IReadOnlyList<int> playerIds)
+    {
+        ArgumentNullException.ThrowIfNull(world);
+        ArgumentNullException.ThrowIfNull(simulation);
+        ArgumentNullException.ThrowIfNull(scheduler);
+        ArgumentNullException.ThrowIfNull(playerIds);
+
+        Session = new GameSession(
+            world,
+            playerIds,
+            Fixed32.FromInt(4));
+
+        var boardPhysics = new BoardPhysicsMap(
+            world,
+            Session.Board);
+
+        simulation.RegisterDeterministicState(
+            Session.Board);
+
+        simulation.RegisterDeterministicState(
+            Session.Match);
+
+        _commandSubscriptions.Add(
+            simulation.CommandDispatcher.Register(
+                new MovePlayerCommandHandler(
+                    world,
+                    Session.Match)));
+
+        _commandSubscriptions.Add(
+            simulation.CommandDispatcher.Register(
+                new PlaceBombCommandHandler(
+                    world,
+                    Session.Match)));
+
+        var explosionResult = new ExplosionBatchResult();
+
+        scheduler.Add(
+            new PlayerMovementSystem(
+                world,
+                Session.Board,
+                Session.Match),
+            SystemPhase.FixedUpdate)
+            .Before<PhysicsSystem2D>();
+
+        scheduler.Add(
+            new BombFuseSystem(
+                world,
+                Session.Match),
+            SystemPhase.FixedUpdate)
+            .After<PlayerMovementSystem>()
+            .Before<PhysicsSystem2D>();
+
+        scheduler.Add(
+            new BombPlacementSystem(
+                world,
+                Session.Board,
+                Session.Match,
+                Fixed32.FromInt(3)),
+            SystemPhase.FixedUpdate)
+            .After<BombFuseSystem>()
+            .After<PhysicsSystem2D>();
+
+        scheduler.Add(
+            new ExplosionSystem(
+                world,
+                Session.Board,
+                explosionResult,
+                Session.Match),
+            SystemPhase.FixedUpdate)
+            .After<BombPlacementSystem>();
+
+        scheduler.Add(
+            new DamageSystem(
+                world,
+                Session.Board.Height,
+                explosionResult),
+            SystemPhase.FixedUpdate)
+            .After<ExplosionSystem>();
+
+        scheduler.Add(
+            new BlockDestructionSystem(
+                Session.Board,
+                explosionResult,
+                boardPhysics),
+            SystemPhase.FixedUpdate)
+            .After<DamageSystem>();
+
+        scheduler.Add(
+            new BombRemovalSystem(
+                world,
+                explosionResult),
+            SystemPhase.FixedUpdate)
+            .After<BlockDestructionSystem>();
+
+        scheduler.Add(
+            new MatchSystem(
+                world,
+                Session.Match),
+            SystemPhase.FixedUpdate)
+            .After<BombRemovalSystem>();
+    }
+
+    public void StartMatch()
+    {
+        ObjectDisposedException.ThrowIf(
+            _disposed,
+            this);
+
+        Session.BeginPreparing();
+        Session.Start();
+    }
+
+    public void Dispose()
+    {
+        if (_disposed)
+            return;
+
+        _disposed = true;
+
+        foreach (var subscription in _commandSubscriptions)
+            subscription.Dispose();
+
+        _commandSubscriptions.Clear();
+    }
+}

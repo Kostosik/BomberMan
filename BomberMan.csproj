@@ -7,6 +7,9 @@
     <WasmEnableWebcil>false</WasmEnableWebcil>
     <PublishTrimmed>false</PublishTrimmed>
   </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="BomberMan.Game\BomberMan.Game.csproj" />
+  </ItemGroup>
 
   <ItemGroup>
     <_VibeEngineAssembly Include="Engine\Engine.Animation.dll" />
@@ -49,6 +52,10 @@
 			<CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
 			<CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
 		</None>
+	</ItemGroup>
+
+	<ItemGroup>
+	  <Folder Include="Game\Players\" />
 	</ItemGroup>
 
 	<Target Name="CopyGameAssetsToPublishDirectory" AfterTargets="Publish">

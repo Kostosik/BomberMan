@@ -2,8 +2,9 @@
 using Engine.Input;
 using Engine.Simulations;
 using GameProject.Game.Bombs;
+using GameProject.Game.Players;
 
-namespace GameProject.Game.Players;
+namespace GameProject.Browser.Input;
 
 public sealed class PlayerInputController
 {

@@ -1,6 +1,7 @@
 ﻿using Engine.Input;
+using GameProject.Game.Players;
 
-namespace GameProject.Game.Players;
+namespace GameProject.Browser.Input;
 
 public sealed class PlayerInputActions
 {

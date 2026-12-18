@@ -1,9 +1,53 @@
 ﻿<Project Sdk="Microsoft.NET.Sdk">
 
-  <PropertyGroup>
-    <TargetFramework>net8.0</TargetFramework>
-    <ImplicitUsings>enable</ImplicitUsings>
-    <Nullable>enable</Nullable>
-  </PropertyGroup>
+	<PropertyGroup>
+		<TargetFramework>net8.0</TargetFramework>
+		<ImplicitUsings>enable</ImplicitUsings>
+		<Nullable>enable</Nullable>
+		<AssemblyName>BomberMan.Game</AssemblyName>
+		<RootNamespace>GameProject.Game</RootNamespace>
+	</PropertyGroup>
+
+	<ItemGroup>
+		<Reference Include="Engine.Core">
+			<HintPath>..\Engine\Engine.Core.dll</HintPath>
+		</Reference>
+
+		<Reference Include="Engine.ECS">
+			<HintPath>..\Engine\Engine.ECS.dll</HintPath>
+		</Reference>
+
+		<Reference Include="Engine.Physics">
+			<HintPath>..\Engine\Engine.Physics.dll</HintPath>
+		</Reference>
+
+		<Reference Include="Engine.Simulations">
+			<HintPath>..\Engine\Engine.Simulations.dll</HintPath>
+		</Reference>
+
+		<Reference Include="Engine.Jobs">
+			<HintPath>..\Engine\Engine.Jobs.dll</HintPath>
+		</Reference>
+
+		<Reference Include="Engine.Memory">
+			<HintPath>..\Engine\Engine.Memory.dll</HintPath>
+		</Reference>
+
+		<Reference Include="Engine.Transform">
+			<HintPath>..\Engine\Engine.Transform.dll</HintPath>
+		</Reference>
+
+		<Reference Include="Engine.Networking">
+			<HintPath>..\Engine\Engine.Networking.dll</HintPath>
+		</Reference>
+
+		<Reference Include="Engine.Serialization">
+			<HintPath>..\Engine\Engine.Serialization.dll</HintPath>
+		</Reference>
+
+		<Reference Include="Engine.Worlds">
+			<HintPath>..\Engine\Engine.Worlds.dll</HintPath>
+		</Reference>
+	</ItemGroup>
 
 </Project>
