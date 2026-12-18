@@ -96,7 +96,8 @@ public sealed class ExplosionSystem : IFixedUpdateSystem
         foreach (var item in _bombQuery)
         {
             ref readonly var bomb = ref item.Component;
-
+            if (bomb.State == BombState.Flying)
+                continue;
             if (!_board.Contains(bomb.Cell))
             {
                 throw new InvalidOperationException(

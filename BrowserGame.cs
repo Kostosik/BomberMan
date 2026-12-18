@@ -10,17 +10,18 @@ using Engine.Graphics.Resources;
 using Engine.Input;
 using Engine.Physics;
 using Engine.Runtime;
+using GameProject.Browser.Input;
+using GameProject.Browser.Networking;
 using GameProject.Game.Board;
 using GameProject.Game.Bombs;
 using GameProject.Game.Bonuses;
 using GameProject.Game.Explosions;
 using GameProject.Game.Match;
+using GameProject.Game.Networking;
 using GameProject.Game.Players;
+using GameProject.Game.Runtime;
 using GameProject.Game.Session;
 using GameProject.Game.Visuals;
-using GameProject.Browser.Input;
-using GameProject.Game.Runtime;
-using GameProject.Browser.Networking;
 
 namespace GameProject;
 
@@ -124,7 +125,7 @@ internal sealed class BrowserGame : EngineGame
             "Keyboard.S",
             "Keyboard.A",
             "Keyboard.D",
-            "Keyboard.Space");
+            "Keyboard.Space", "Keyboard.E");
     }
 
     protected override void OnInitialize()
@@ -279,6 +280,8 @@ internal sealed class BrowserGame : EngineGame
         RenderExplosionEffects(snapshot.BoardHeight);
         RenderBonuses(snapshot);
     }
+
+
 
     private void CreateTextures()
     {
@@ -993,12 +996,17 @@ internal sealed class BrowserGame : EngineGame
     {
         foreach (var bomb in snapshot.Bombs.Span)
         {
-            float centerX =
-                (bomb.Cell.X + 0.5f) * TileSize;
+            float centerX = bomb.X * TileSize;
+            float centerY = bomb.Y * TileSize;
 
-            float centerY =
-                (snapshot.BoardHeight - bomb.Cell.Y - 0.5f)
-                * TileSize;
+            if (bomb.State == BombState.Flying)
+            {
+                float arcHeight =
+                    MathF.Sin(bomb.FlightProgress * MathF.PI) *
+                    TileSize * 0.7f;
+
+                centerY += arcHeight;
+            }
 
             double flashInterval = bomb.FuseRemaining switch
             {

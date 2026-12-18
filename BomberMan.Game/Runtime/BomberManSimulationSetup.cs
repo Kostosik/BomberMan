@@ -61,6 +61,12 @@ public sealed class BomberManSimulationSetup : IDisposable
                     world,
                     Session.Match)));
 
+        _commandSubscriptions.Add(
+            simulation.CommandDispatcher.Register(
+                new ThrowBombCommandHandler(
+                    world,
+                    Session.Match)));
+
         ExplosionResult = new ExplosionBatchResult();
 
         var bonusRandom = new BonusDropRandomState(
@@ -93,6 +99,24 @@ public sealed class BomberManSimulationSetup : IDisposable
             SystemPhase.FixedUpdate)
             .After<BombFuseSystem>()
             .After<PhysicsSystem2D>();
+
+        scheduler.Add(
+            new BombFlightSystem(
+                world,
+                Session.Board,
+                Session.Match),
+            SystemPhase.FixedUpdate)
+            .After<BombPlacementSystem>()
+            .Before<BombThrowSystem>();
+
+        scheduler.Add(
+            new BombThrowSystem(
+                world,
+                Session.Board,
+                Session.Match),
+            SystemPhase.FixedUpdate)
+            .After<BombFlightSystem>()
+            .Before<ExplosionSystem>();
 
         scheduler.Add(
             new ExplosionSystem(

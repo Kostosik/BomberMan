@@ -1,5 +1,6 @@
 ﻿using Engine.ECS;
 using Engine.ECS.Components;
+using Engine.ECS.Entities;
 using Engine.ECS.Queries;
 using GameProject.Game.Board;
 using GameProject.Game.Bombs;
@@ -12,8 +13,11 @@ public sealed class BomberManMatchSnapshotCapture
 {
     private readonly World _world;
 
-    private readonly ReadOnlyQuery<BombComponent> _bombs;
+    private readonly ReadOnlyQuery<
+        BombComponent,
+        WorldTransform2D> _bombs;
     private readonly ReadOnlyQuery<BonusComponent> _bonuses;
+    private readonly ReadOnlyQuery<BombFlightComponent> _flights;
 
     public BomberManMatchSnapshotCapture(World world)
     {
@@ -22,7 +26,10 @@ public sealed class BomberManMatchSnapshotCapture
         _world = world;
 
         _bombs = world.QueryBuilder()
-            .BuildReadOnly<BombComponent>();
+            .BuildReadOnly<BombComponent, WorldTransform2D>();
+
+        _flights = world.QueryBuilder()
+            .BuildReadOnly<BombFlightComponent>();
 
         _bonuses = world.QueryBuilder()
             .BuildReadOnly<BonusComponent>();
@@ -95,18 +102,35 @@ public sealed class BomberManMatchSnapshotCapture
                 loadout.BlastRadius, abilities.CanThrowBomb));
         }
 
+        var flightProgress = new Dictionary<EntityId, float>();
+
+        foreach (var item in _flights)
+        {
+            flightProgress[item.Entity] =
+                item.Component.Progress.ToFloat();
+        }
+
         var bombs = new List<BombSnapshot>();
 
         foreach (var item in _bombs)
         {
-            ref readonly var bomb = ref item.Component;
+            ref readonly var bomb = ref item.First;
+            ref readonly var transform = ref item.Second;
+
+            var position = transform.Position;
+
+            float progress =
+                flightProgress.GetValueOrDefault(item.Entity);
 
             bombs.Add(new BombSnapshot(
                 bomb.OwnerPlayerId,
                 bomb.Cell,
                 bomb.FuseRemaining.ToFloat(),
                 bomb.BlastRadius,
-                bomb.State));
+                bomb.State,
+                position.X.ToFloat(),
+                position.Y.ToFloat(),
+                progress));
         }
 
         bombs.Sort(static (a, b) =>

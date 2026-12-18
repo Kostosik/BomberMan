@@ -2,6 +2,7 @@
 
 public enum BombState : byte
 {
-    Armed,
-    DetonationPending
+    Armed = 0,
+    DetonationPending = 1,
+    Flying = 2
 }

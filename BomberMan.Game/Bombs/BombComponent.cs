@@ -50,6 +50,36 @@ public struct BombComponent : IDeterministicState
         State = BombState.Armed;
     }
 
+    public static BombComponent CreateFlying(
+    int ownerPlayerId,
+    uint ownerCollisionLayer,
+    BoardCoordinate targetCell,
+    Fixed32 fuseDuration,
+    int blastRadius)
+    {
+        var bomb = new BombComponent(
+            ownerPlayerId,
+            ownerCollisionLayer,
+            targetCell,
+            fuseDuration,
+            blastRadius);
+
+        bomb.State = BombState.Flying;
+        bomb.OwnerCanLeave = false;
+
+        return bomb;
+    }
+
+    public void Land(BoardCoordinate cell)
+    {
+        if (State != BombState.Flying)
+            throw new InvalidOperationException(
+                "Only a flying bomb can land.");
+
+        Cell = cell;
+        State = BombState.Armed;
+    }
+
     public void AdvanceFuse(Fixed32 delta)
     {
         if (State != BombState.Armed ||

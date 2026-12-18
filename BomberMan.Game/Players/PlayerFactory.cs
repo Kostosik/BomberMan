@@ -39,6 +39,11 @@ public static class PlayerFactory
 
         var entity = world.CreateEntity();
 
+        var initialFacingDirection =
+    spawn.X < board.Width / 2
+        ? PlayerDirection.Right
+        : PlayerDirection.Left;
+
         world.Add(
             entity,
             new PlayerComponent(
@@ -48,7 +53,9 @@ public static class PlayerFactory
         world.Add(
             entity,
             new BombPlacementRequestComponent());
-
+        world.Add(
+            entity,
+            new BombThrowRequestComponent());
         world.Add(
             entity,
             new PlayerBombLoadoutComponent(
@@ -60,7 +67,9 @@ public static class PlayerFactory
 
         world.Add(
             entity,
-            new PlayerMovementComponent(movementSpeed));
+            new PlayerMovementComponent(
+                movementSpeed,
+                initialFacingDirection));
 
         world.Add(
             entity,

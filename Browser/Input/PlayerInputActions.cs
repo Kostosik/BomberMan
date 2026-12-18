@@ -10,14 +10,15 @@ public sealed class PlayerInputActions
     public InputAction Left { get; }
     public InputAction Right { get; }
     public InputAction PlaceBomb { get; }
-
+    public InputAction ThrowBomb { get; }
     public PlayerInputActions(
         InputActionMap actionMap,
         string up,
         string down,
         string left,
         string right,
-        string placeBomb)
+        string placeBomb,
+        string throwBomb)
     {
         ArgumentNullException.ThrowIfNull(actionMap);
 
@@ -26,12 +27,15 @@ public sealed class PlayerInputActions
         Left = new InputAction("Player.MoveLeft");
         Right = new InputAction("Player.MoveRight");
         PlaceBomb = new InputAction("Player.PlaceBomb");
-
+        ThrowBomb = new InputAction("Player.ThrowBomb");
         actionMap.Bind(Up, new InputBinding(up));
         actionMap.Bind(Down, new InputBinding(down));
         actionMap.Bind(Left, new InputBinding(left));
         actionMap.Bind(Right, new InputBinding(right));
         actionMap.Bind(PlaceBomb, new InputBinding(placeBomb));
+        actionMap.Bind(
+            ThrowBomb,
+            new InputBinding(throwBomb));
     }
 
     public PlayerDirection ReadDirection(

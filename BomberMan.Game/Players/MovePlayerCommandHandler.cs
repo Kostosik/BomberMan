@@ -37,7 +37,7 @@ public sealed class MovePlayerCommandHandler :
             }
 
             ref var movement = ref item.Second;
-            movement.DesiredDirection = command.Direction;
+            movement.SetDesiredDirection(command.Direction);
 
             return;
         }

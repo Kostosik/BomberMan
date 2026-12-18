@@ -10,4 +10,5 @@ public static class BomberManPacketIds
 
     public const ushort MatchSnapshot = 12;
     public const ushort ExplosionEvent = 13;
+    public const ushort ThrowBomb = 14;
 }

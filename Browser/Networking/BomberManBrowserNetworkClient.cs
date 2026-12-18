@@ -173,6 +173,13 @@ internal sealed class BomberManBrowserNetworkClient : IDisposable
             $"BomberMan connection failed: {reason}");
     }
 
+    public bool SendThrowBomb()
+    {
+        return SendPacket(
+            BomberManPacketIds.ThrowBomb,
+            ReadOnlyMemory<byte>.Empty);
+    }
+
     private void OnPacketReceived(
         ConnectionId connection,
         NetworkPacket packet)

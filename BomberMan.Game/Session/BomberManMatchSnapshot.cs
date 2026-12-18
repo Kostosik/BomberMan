@@ -85,7 +85,10 @@ public readonly record struct BombSnapshot(
     BoardCoordinate Cell,
     float FuseRemaining,
     int BlastRadius,
-    BombState State);
+    BombState State,
+    float X,
+    float Y,
+    float FlightProgress);
 
 public readonly record struct BonusSnapshot(
     BonusType Type,

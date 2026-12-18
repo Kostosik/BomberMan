@@ -11,7 +11,7 @@ namespace GameProject.Game.Session;
 public sealed class BomberManMatchSnapshotSerializer
     : IBinarySerializer<BomberManMatchSnapshot>
 {
-    private const byte FormatVersion = 2;
+    private const byte FormatVersion = 3;
     private const int MaximumPlayers = 4;
 
     public void Serialize(
@@ -86,6 +86,9 @@ public sealed class BomberManMatchSnapshotSerializer
 
             writer.WriteInt32(bomb.BlastRadius);
             writer.WriteByte((byte)bomb.State);
+            writer.WriteSingle(bomb.X);
+            writer.WriteSingle(bomb.Y);
+            writer.WriteSingle(bomb.FlightProgress);
         }
 
         var bonuses = snapshot.Bonuses.Span;
@@ -248,8 +251,19 @@ public sealed class BomberManMatchSnapshotSerializer
             var state = ReadEnum<BombState>(
                 ref reader,
                 "bomb state");
-
-            if (!playerIds.Contains(ownerPlayerId) ||
+            float x = reader.ReadSingle();
+            float y = reader.ReadSingle();
+            float flightProgress = reader.ReadSingle();
+            if (!float.IsFinite(x) ||
+                !float.IsFinite(y) ||
+                !float.IsFinite(flightProgress) ||
+                x < 0 ||
+                x > width ||
+                y < 0 ||
+                y > height ||
+                flightProgress < 0 ||
+                flightProgress > 1||
+                !playerIds.Contains(ownerPlayerId) ||
                 !ContainsCell(cell, width, height) ||
                 !float.IsFinite(fuseRemaining) ||
                 fuseRemaining < 0 ||
@@ -264,7 +278,10 @@ public sealed class BomberManMatchSnapshotSerializer
                 cell,
                 fuseRemaining,
                 blastRadius,
-                state);
+                state,
+                x,
+                y,
+                flightProgress);
         }
 
         int bonusCount = ReadCount(

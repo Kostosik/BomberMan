@@ -30,7 +30,8 @@ internal sealed class PlayerInputController
     {
         if (_input.IsPressed(_actions.PlaceBomb))
             _networkClient.SendPlaceBomb();
-
+        if (_input.IsPressed(_actions.ThrowBomb))
+            _networkClient.SendThrowBomb();
         var direction = _actions.ReadDirection(
             _input,
             _lastDirection);

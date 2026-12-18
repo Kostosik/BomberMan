@@ -48,13 +48,34 @@ internal sealed class GameInputPacketHandler
             case GameInputPacketIds.PlaceBomb:
                 HandlePlaceBomb(playerId, packet.Payload);
                 break;
-
+            case GameInputPacketIds.ThrowBomb:
+                HandleThrowBomb(playerId, packet.Payload);
+                break;
             default:
                 Console.WriteLine(
                     $"Unknown game packet: Id={packet.Id.Value}");
 
                 break;
         }
+    }
+
+    private void HandleThrowBomb(
+    int playerId,
+    ReadOnlyMemory<byte> payload)
+    {
+        if (!payload.IsEmpty)
+        {
+            Console.WriteLine(
+                $"ThrowBomb rejected: invalid payload for PlayerId={playerId}");
+
+            return;
+        }
+
+        _simulation.Submit(
+            new ThrowBombCommand(playerId));
+
+        Console.WriteLine(
+            $"ThrowBomb requested: PlayerId={playerId}");
     }
 
     private void HandleMove(
