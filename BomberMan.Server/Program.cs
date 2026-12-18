@@ -2,75 +2,70 @@
 using Engine.Hosting.Server.WebSockets;
 using Engine.Networking.Sessions;
 using Engine.Networking.Transport;
-using GameProject.Server;
 
-// NetworkSession владеет переданным ему транспортом.
-var transport = new WebSocketTransport();
-using var networkSession = new NetworkSession(transport);
+namespace GameProject.Server;
 
-var builder = WebApplication.CreateBuilder(args);
-
-// По умолчанию сервер слушает только localhost.
-// При запуске в Docker адрес можно переопределить через ASPNETCORE_URLS.
-builder.WebHost.UseUrls(
-    Environment.GetEnvironmentVariable("ASPNETCORE_URLS")
-    ?? "http://127.0.0.1:8080");
-
-await using var app = builder.Build();
-
-// WebSocket endpoint для браузерных клиентов.
-app.UseWebSocketTransport(
-    "/network",
-    transport,
-    options =>
+internal static class Program
+{
+    public static async Task Main(string[] args)
     {
-        // Текущий локальный браузерный сервер serve.ps1
-        // по умолчанию использует порт 8090.
-        options.AllowedOrigins.Add("http://localhost:8090");
-        options.AllowedOrigins.Add("http://127.0.0.1:8090");
-    });
+        var transport = new WebSocketTransport();
+        using var networkSession = new NetworkSession(transport);
 
-// События сетевого уровня.
-networkSession.ConnectionAccepted += connection =>
-{
-    Console.WriteLine(
-        $"Client connected: {connection.Id}");
-};
+        var builder = WebApplication.CreateBuilder(args);
 
-networkSession.ConnectionDisconnected += connection =>
-{
-    Console.WriteLine(
-        $"Client disconnected: {connection.Id}");
-};
+        builder.WebHost.UseUrls(
+            Environment.GetEnvironmentVariable("ASPNETCORE_URLS")
+            ?? "http://127.0.0.1:8080");
 
-networkSession.PacketReceived += (connection, packet) =>
-{
-    Console.WriteLine(
-        $"Packet received: Id={packet.Id}, " +
-        $"Size={packet.Payload.Length}, " +
-        $"Connection={connection}");
-};
+        await using var app = builder.Build();
 
-// WebSocketTransport принимает WebSocket через Kestrel.
-// Собственный TCP listener у NetworkSession не требуется.
-networkSession.Start();
+        app.UseWebSocketTransport(
+            "/network",
+            transport,
+            options =>
+            {
+                options.AllowedOrigins.Add("http://localhost:8090");
+                options.AllowedOrigins.Add("http://127.0.0.1:8090");
+            });
 
-Console.WriteLine("Starting BomberMan server...");
+        networkSession.ConnectionAccepted += connection =>
+        {
+            Console.WriteLine(
+                $"Client connected: {connection.Id}");
+        };
 
-await app.StartAsync();
+        networkSession.ConnectionDisconnected += connection =>
+        {
+            Console.WriteLine(
+                $"Client disconnected: {connection.Id}");
+        };
 
-try
-{
-    // Kestrel работает одновременно с серверным игровым циклом.
-    await DedicatedServerHost.RunAsync(
-        runtime => new BomberManServerGame(
-            runtime,
-            networkSession),
-        cancellationToken: app.Lifetime.ApplicationStopping);
-}
-finally
-{
-    // Сначала останавливаем HTTP/WebSocket pipeline.
-    // NetworkSession освободит транспорт после завершения приложения.
-    await app.StopAsync();
+        networkSession.PacketReceived += (connection, packet) =>
+        {
+            Console.WriteLine(
+                $"Packet received: Id={packet.Id}, " +
+                $"Size={packet.Payload.Length}, " +
+                $"Connection={connection}");
+        };
+
+        networkSession.Start();
+
+        Console.WriteLine("Starting BomberMan server...");
+
+        await app.StartAsync();
+
+        try
+        {
+            await DedicatedServerHost.RunAsync(
+                runtime => new BomberManServerGame(
+                    runtime,
+                    networkSession),
+                cancellationToken: app.Lifetime.ApplicationStopping);
+        }
+        finally
+        {
+            await app.StopAsync();
+        }
+    }
 }

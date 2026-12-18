@@ -9,6 +9,8 @@
   </PropertyGroup>
 	<ItemGroup>
 		<Compile Remove="BomberMan.Game\**\*.cs" />
+		<Compile Remove="BomberMan.Server\**\*.cs" />
+
 		<ProjectReference Include="BomberMan.Game\BomberMan.Game.csproj" />
 	</ItemGroup>
 

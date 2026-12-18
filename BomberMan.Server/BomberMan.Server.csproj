@@ -35,6 +35,38 @@
 		<Reference Include="Engine.Hosting.Server.WebSockets">
 			<HintPath>..\Engine\Engine.Hosting.Server.WebSockets.dll</HintPath>
 		</Reference>
+
+		<Reference Include="Engine.Audio">
+			<HintPath>..\Engine\Engine.Audio.dll</HintPath>
+		</Reference>
+
+		<Reference Include="Engine.Scripting">
+			<HintPath>..\Engine\Engine.Scripting.dll</HintPath>
+		</Reference>
+
+		<Reference Include="Engine.Graphics">
+			<HintPath>..\Engine\Engine.Graphics.dll</HintPath>
+		</Reference>
+
+		<Reference Include="Engine.Camera">
+			<HintPath>..\Engine\Engine.Camera.dll</HintPath>
+		</Reference>
+
+		<Reference Include="Engine.Input">
+			<HintPath>..\Engine\Engine.Input.dll</HintPath>
+		</Reference>
+
+		<Reference Include="Engine.Tooling">
+			<HintPath>..\Engine\Engine.Tooling.dll</HintPath>
+		</Reference>
+
+		<Reference Include="StbiSharp">
+			<HintPath>..\Engine\StbiSharp.dll</HintPath>
+		</Reference>
+
+		<Reference Include="Engine.Serialization">
+			<HintPath>..\Engine\Engine.Serialization.dll</HintPath>
+		</Reference>
 	</ItemGroup>
 
 </Project>

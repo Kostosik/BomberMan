@@ -2,11 +2,11 @@
   "profiles": {
     "BomberMan.Server": {
       "commandName": "Project",
-      "launchBrowser": true,
+      "launchBrowser": false,
       "environmentVariables": {
         "ASPNETCORE_ENVIRONMENT": "Development"
       },
-      "applicationUrl": "https://localhost:61557;http://localhost:61558"
+      "applicationUrl": "http://127.0.0.1:8080"
     }
   }
 }
