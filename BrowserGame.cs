@@ -148,9 +148,6 @@ internal sealed class BrowserGame : EngineGame
 
         _visualTimeSeconds += _frameDeltaSeconds;
 
-        _explosionVisualState.Update(
-            (float)_frameDeltaSeconds);
-
         var incomingSnapshot = _networkClient.LatestSnapshot;
 
         if (incomingSnapshot is not null &&
@@ -163,6 +160,33 @@ internal sealed class BrowserGame : EngineGame
         _snapshotInterpolationElapsed = Math.Min(
             _snapshotInterpolationElapsed + _frameDeltaSeconds,
             SnapshotInterpolationDuration);
+
+        while (_snapshot is not null &&
+       _networkClient.TryDequeueExplosionEvent(
+           out var explosionEvent))
+        {
+            if (explosionEvent.BoardWidth != _snapshot.BoardWidth ||
+                explosionEvent.BoardHeight != _snapshot.BoardHeight)
+            {
+                throw new InvalidDataException(
+                    "Explosion event board dimensions do not match the current snapshot.");
+            }
+
+            _explosionVisualState.CaptureExplosion(
+                explosionEvent.AffectedCells.ToArray(),
+
+                explosionEvent.DestroyedBlocks
+                    .ToArray()
+                    .ToHashSet(),
+
+                explosionEvent.DetonationCells.ToArray(),
+
+                explosionEvent.BoardHeight,
+                TileSize);
+        }
+
+        _explosionVisualState.Update(
+    (float)_frameDeltaSeconds);
 
         foreach (var playerId in _movingPlayers)
         {

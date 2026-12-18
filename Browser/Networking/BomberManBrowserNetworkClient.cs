@@ -3,6 +3,7 @@ using Engine.Networking.Packets;
 using Engine.Networking.Sessions;
 using Engine.Networking.Transport;
 using Engine.Serialization.Binary;
+using GameProject.Game.Explosions;
 using GameProject.Game.Networking;
 using GameProject.Game.Players;
 using GameProject.Game.Session;
@@ -24,6 +25,14 @@ internal sealed class BomberManBrowserNetworkClient : IDisposable
     public bool IsConnected { get; private set; }
 
     public int? PlayerId { get; private set; }
+
+    private readonly BomberManExplosionEventSerializer
+    _explosionEventSerializer = new();
+
+    private readonly Queue<BomberManExplosionEvent>
+        _pendingExplosionEvents = new();
+
+    private ulong _lastExplosionEventSequence;
 
     public BomberManMatchSnapshot? LatestSnapshot { get; private set; }
 
@@ -52,6 +61,19 @@ internal sealed class BomberManBrowserNetworkClient : IDisposable
             _session.Dispose();
             throw;
         }
+    }
+
+    public bool TryDequeueExplosionEvent(
+    out BomberManExplosionEvent explosionEvent)
+    {
+        if (_pendingExplosionEvents.TryDequeue(out var next))
+        {
+            explosionEvent = next;
+            return true;
+        }
+
+        explosionEvent = null!;
+        return false;
     }
 
     public void Update()
@@ -155,6 +177,9 @@ internal sealed class BomberManBrowserNetworkClient : IDisposable
                 case BomberManPacketIds.MatchSnapshot:
                     ReadMatchSnapshot(packet.Payload);
                     break;
+                case BomberManPacketIds.ExplosionEvent:
+                    ReadExplosionEvent(packet.Payload);
+                    break;
             }
         }
         catch (InvalidDataException exception)
@@ -162,6 +187,23 @@ internal sealed class BomberManBrowserNetworkClient : IDisposable
             Console.WriteLine(
                 $"Invalid server packet: {exception.Message}");
         }
+    }
+
+    private void ReadExplosionEvent(
+    ReadOnlyMemory<byte> payload)
+    {
+        var explosionEvent = BinarySerializer.Deserialize(
+            payload.Span,
+            _explosionEventSerializer,
+            _serializationContext);
+
+        // Защита от повторной обработки старого события.
+        if (explosionEvent.Sequence <= _lastExplosionEventSequence)
+            return;
+
+        _lastExplosionEventSequence = explosionEvent.Sequence;
+
+        _pendingExplosionEvents.Enqueue(explosionEvent);
     }
 
     private void ReadPlayerAssignment(
@@ -214,7 +256,7 @@ internal sealed class BomberManBrowserNetworkClient : IDisposable
             return;
 
         _disposed = true;
-
+        _pendingExplosionEvents.Clear();
         _session.ConnectionConnected -= OnConnected;
         _session.ConnectionDisconnected -= OnDisconnected;
         _session.ConnectionFailed -= OnConnectionFailed;

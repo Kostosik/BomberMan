@@ -4,6 +4,7 @@ using Engine.ECS;
 using Engine.Networking.Sessions;
 using Engine.Runtime;
 using Engine.Simulations;
+using GameProject.Game.Explosions;
 using GameProject.Game.Match;
 using GameProject.Game.Runtime;
 using GameProject.Game.Session;
@@ -65,6 +66,18 @@ internal sealed class BomberManServerGame : EngineGame
             snapshotBroadcast,
             SystemPhase.FixedUpdate)
             .After<MatchSystem>();
+
+        var explosionBroadcast = new ExplosionEventBroadcastSystem(
+    _networkSession,
+    Runtime.EcsWorld,
+    _simulationSetup.Session.Board,
+    _simulationSetup.ExplosionResult);
+
+        Runtime.Scheduler.Add(
+            explosionBroadcast,
+            SystemPhase.FixedUpdate)
+            .After<ExplosionSystem>()
+            .Before<DamageSystem>();
     }
 
     protected override void OnInitialize()
