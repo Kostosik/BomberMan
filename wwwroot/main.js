@@ -39,6 +39,37 @@ function setStatus(value) {
     statusElement.textContent = value;
 }
 
+const reconnectTokenStorageKey =
+    "bomberman.reconnect-token.v1";
+
+function getSavedReconnectToken() {
+    try {
+        return localStorage.getItem(reconnectTokenStorageKey) ?? "";
+    }
+    catch {
+        return "";
+    }
+}
+
+function synchronizeReconnectToken(state) {
+    try {
+        if (state.shouldClearReconnectToken) {
+            localStorage.removeItem(reconnectTokenStorageKey);
+            return;
+        }
+
+        if (typeof state.reconnectToken === "string" &&
+            state.reconnectToken.length > 0) {
+            localStorage.setItem(
+                reconnectTokenStorageKey,
+                state.reconnectToken);
+        }
+    }
+    catch (error) {
+        console.warn("Could not persist reconnect token.", error);
+    }
+}
+
 function updateGameHud() {
     if (!browserEntryPoint) {
         gameHud.hidden = true;
@@ -90,7 +121,7 @@ function updateLobbyUi() {
             localPlayerId: 0,
             lobby: null
         };
-
+    synchronizeReconnectToken(state);
     const lobby = state.lobby;
 
     lobbyConnectionStatus.textContent =
@@ -395,7 +426,11 @@ async function startGame() {
         await loadArenaTexture(browserEntryPoint);
         await loadPlayers34Texture(browserEntryPoint);
 
-        await browserEntryPoint.StartAsync(getNetworkUrl());
+        const reconnectToken = getSavedReconnectToken();
+
+        await browserEntryPoint.StartAsync(
+            getNetworkUrl(),
+            reconnectToken);
         updateLobbyUi();
         previousTimestamp = null;
         running = true;

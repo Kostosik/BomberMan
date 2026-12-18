@@ -66,6 +66,95 @@ internal static class Program
                 $"{lobby.MaxPlayers}, Locked={lobby.IsRosterLocked}");
         }
 
+        void SendJoinRejected(
+    ConnectionId connection,
+    string reason,
+    bool clearReconnectToken)
+        {
+            var writer = new SerializationWriter(serializationContext);
+
+            writer.WriteBoolean(clearReconnectToken);
+            writer.WriteString(reason);
+
+            var packet = new NetworkPacket(
+                new PacketId(BomberManPacketIds.JoinRejected),
+                NetworkChannel.Reliable,
+                writer.WrittenMemory);
+
+            networkSession.Send(connection, packet);
+        }
+
+        void HandleJoinRequest(
+            ConnectionId connection,
+            NetworkPacket packet)
+        {
+            if (packet.Id.Value != BomberManPacketIds.JoinRequest)
+                return;
+
+            string reconnectToken;
+
+            try
+            {
+                var reader = new SerializationReader(
+                    packet.Payload.Span,
+                    serializationContext);
+
+                reconnectToken = reader.ReadString() ?? string.Empty;
+
+                if (!reader.IsAtEnd)
+                    throw new InvalidDataException("Unexpected join request data.");
+            }
+            catch (InvalidDataException)
+            {
+                SendJoinRejected(
+                    connection,
+                    "Malformed join request.",
+                    clearReconnectToken: true);
+
+                return;
+            }
+
+            if (!lobby.TryJoin(
+                    connection,
+                    reconnectToken,
+                    out int playerId,
+                    out string issuedToken,
+                    out string rejectionReason,
+                    out bool clearReconnectToken))
+            {
+                Console.WriteLine(
+                    $"Join rejected: Connection={connection}, Reason={rejectionReason}");
+
+                SendJoinRejected(
+                    connection,
+                    rejectionReason,
+                    clearReconnectToken);
+
+                return;
+            }
+
+            var writer = new SerializationWriter(serializationContext);
+
+            writer.WriteInt32(playerId);
+            writer.WriteString(issuedToken);
+
+            var assignmentPacket = new NetworkPacket(
+                new PacketId(BomberManPacketIds.PlayerAssigned),
+                NetworkChannel.Reliable,
+                writer.WrittenMemory);
+
+            if (!networkSession.Send(connection, assignmentPacket))
+            {
+                networkSession.Disconnect(connection);
+                return;
+            }
+
+            Console.WriteLine(
+                $"Player assigned: PlayerId={playerId}, ConnectionId={connection}");
+
+            BroadcastLobbyState();
+        }
+
         // Общий sequence существует на протяжении всего процесса.
         var replicationSequence = new MatchReplicationSequence();
 
@@ -139,34 +228,8 @@ internal static class Program
 
         networkSession.ConnectionAccepted += connection =>
         {
-            if (!lobby.TryJoin(
-                    connection.Id,
-                    out int playerId))
-            {
-                Console.WriteLine(
-                    $"Lobby full or locked. Rejecting {connection.Id}");
-
-                networkSession.Disconnect(connection.Id);
-                return;
-            }
-
-            var writer = new SerializationWriter();
-            writer.WriteInt32(playerId);
-
-            var assignmentPacket = new NetworkPacket(
-                new PacketId(BomberManPacketIds.PlayerAssigned),
-                NetworkChannel.Reliable,
-                writer.WrittenMemory);
-
-            if (!networkSession.Send(connection.Id, assignmentPacket))
-            {
-                Console.WriteLine(
-                    $"Failed to send PlayerAssigned to {connection.Id}");
-            }
-
             Console.WriteLine(
-                $"Player assigned: PlayerId={playerId}, ConnectionId={connection.Id}");
-            BroadcastLobbyState();
+                $"Connection accepted, awaiting JoinRequest: {connection.Id}");
         };
 
         networkSession.ConnectionDisconnected += connection =>
@@ -192,7 +255,7 @@ internal static class Program
                     "All match players disconnected. Waiting for reconnect grace period.");
             }
         };
-
+        networkSession.PacketReceived += HandleJoinRequest;
         networkSession.Start();
 
         await app.StartAsync();
@@ -216,12 +279,7 @@ internal static class Program
                     (connection, packet) =>
                     {
                         if (packet.Id.Value != LobbyPacketIds.StartMatch)
-                        {
-                            Console.WriteLine(
-                                $"Unknown lobby packet: Id={packet.Id.Value}");
-
                             return;
-                        }
 
                         if (!packet.Payload.IsEmpty)
                         {

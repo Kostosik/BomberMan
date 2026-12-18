@@ -106,6 +106,7 @@ internal sealed class DisconnectedPlayerTimeoutSystem : IFixedUpdateSystem
                     $"Player disconnected timeout: PlayerId={playerId}");
             }
 
+            _lobby.InvalidateReconnectToken(playerId);
             _elapsedByPlayer.Remove(playerId);
         }
     }

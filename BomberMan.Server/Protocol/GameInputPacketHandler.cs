@@ -27,6 +27,13 @@ internal sealed class GameInputPacketHandler
         ConnectionId connection,
         NetworkPacket packet)
     {
+        if (packet.Id.Value is not (
+        GameInputPacketIds.MoveDirection or
+        GameInputPacketIds.PlaceBomb or
+        GameInputPacketIds.ThrowBomb))
+        {
+            return;
+        }
         // Игрок определяется сервером по подключению.
         // PlayerId от клиента никогда не принимается.
         if (!_lobby.TryGetPlayerId(

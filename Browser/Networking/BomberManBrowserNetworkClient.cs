@@ -22,6 +22,14 @@ internal sealed class BomberManBrowserNetworkClient : IDisposable
         SerializationContext.Default;
     public string ConnectionStatus { get; private set; } = "Connecting";
 
+    private readonly string _initialReconnectToken;
+
+    private bool _disconnectAfterJoinRejection;
+
+    public string? ReconnectToken { get; private set; }
+
+    public bool ShouldClearReconnectToken { get; private set; }
+
     public string? ConnectionFailureReason { get; private set; }
 
     public BomberManLobbySnapshot? LatestLobbySnapshot { get; private set; }
@@ -43,9 +51,14 @@ internal sealed class BomberManBrowserNetworkClient : IDisposable
 
     public BomberManMatchSnapshot? LatestSnapshot { get; private set; }
 
-    public BomberManBrowserNetworkClient(Uri endpoint)
+    public BomberManBrowserNetworkClient(
+        Uri endpoint,
+        string reconnectToken)
     {
         ArgumentNullException.ThrowIfNull(endpoint);
+        ArgumentNullException.ThrowIfNull(reconnectToken);
+
+        _initialReconnectToken = reconnectToken;
 
         _session = new NetworkSession(new WebSocketTransport());
 
@@ -88,6 +101,12 @@ internal sealed class BomberManBrowserNetworkClient : IDisposable
         ObjectDisposedException.ThrowIf(_disposed, this);
 
         _session.Update();
+
+        if (_disconnectAfterJoinRejection)
+        {
+            _disconnectAfterJoinRejection = false;
+            _session.Disconnect(_connectionId);
+        }
     }
 
     public bool RequestStartMatch()
@@ -133,6 +152,25 @@ internal sealed class BomberManBrowserNetworkClient : IDisposable
                 payload));
     }
 
+    private void SendJoinRequest()
+    {
+        var writer = new SerializationWriter(_serializationContext);
+
+        writer.WriteString(_initialReconnectToken);
+
+        var packet = new NetworkPacket(
+            new PacketId(BomberManPacketIds.JoinRequest),
+            NetworkChannel.Reliable,
+            writer.WrittenMemory);
+
+        if (!_session.Send(_connectionId, packet))
+        {
+            IsConnected = false;
+            ConnectionStatus = "Join request failed";
+            ConnectionFailureReason = "Could not send JoinRequest.";
+        }
+    }
+
     private void OnConnected(NetworkConnection connection)
     {
         if (connection.Id != _connectionId)
@@ -141,7 +179,7 @@ internal sealed class BomberManBrowserNetworkClient : IDisposable
         IsConnected = true;
         ConnectionStatus = "Connected";
         ConnectionFailureReason = null;
-
+        SendJoinRequest();
         Console.WriteLine("Connected to BomberMan server.");
     }
 
@@ -191,6 +229,9 @@ internal sealed class BomberManBrowserNetworkClient : IDisposable
         {
             switch (packet.Id.Value)
             {
+                case BomberManPacketIds.JoinRejected:
+                    ReadJoinRejected(packet.Payload);
+                    break;
                 case BomberManPacketIds.LobbyState:
                     ReadLobbySnapshot(packet.Payload);
                     break;
@@ -248,20 +289,58 @@ internal sealed class BomberManBrowserNetworkClient : IDisposable
         _pendingExplosionEvents.Enqueue(explosionEvent);
     }
 
+    private void ReadJoinRejected(
+    ReadOnlyMemory<byte> payload)
+    {
+        var reader = new SerializationReader(
+            payload.Span,
+            _serializationContext);
+
+        bool clearReconnectToken = reader.ReadBoolean();
+        string? reason = reader.ReadString();
+
+        if (!reader.IsAtEnd ||
+            string.IsNullOrWhiteSpace(reason))
+        {
+            throw new InvalidDataException(
+                "Invalid JoinRejected packet.");
+        }
+
+        ShouldClearReconnectToken = clearReconnectToken;
+
+        ConnectionFailureReason = reason;
+        ConnectionStatus = "Join rejected";
+        IsConnected = false;
+
+        _disconnectAfterJoinRejection = true;
+
+        Console.WriteLine($"Join rejected: {reason}");
+    }
+
     private void ReadPlayerAssignment(
-        ReadOnlyMemory<byte> payload)
+    ReadOnlyMemory<byte> payload)
     {
         var reader = new SerializationReader(
             payload.Span,
             _serializationContext);
 
         int playerId = reader.ReadInt32();
+        string? reconnectToken = reader.ReadString();
 
-        if (!reader.IsAtEnd || playerId <= 0)
+        if (!reader.IsAtEnd ||
+            playerId <= 0 ||
+            string.IsNullOrWhiteSpace(reconnectToken) ||
+            reconnectToken.Length != 43)
+        {
             throw new InvalidDataException(
                 "Invalid PlayerAssigned packet.");
+        }
 
         PlayerId = playerId;
+        ReconnectToken = reconnectToken;
+        ShouldClearReconnectToken = false;
+
+        ConnectionStatus = "Connected";
 
         Console.WriteLine(
             $"Assigned PlayerId={PlayerId}");

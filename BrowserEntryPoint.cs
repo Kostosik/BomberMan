@@ -53,7 +53,10 @@ public static partial class BrowserEntryPoint
                     sequence = snapshot.Sequence,
                     maxPlayers = snapshot.MaxPlayers,
                     isMatchLocked = snapshot.IsMatchLocked,
+                    reconnectToken = client?.ReconnectToken,
 
+                    shouldClearReconnectToken =
+                    client?.ShouldClearReconnectToken ?? false,
                     players = snapshot.Players
                         .ToArray()
                         .Select(player => new
@@ -178,7 +181,9 @@ public static partial class BrowserEntryPoint
     }
 
     [JSExport]
-    public static async Task StartAsync(string networkUrl)
+    public static async Task StartAsync(
+    string networkUrl,
+    string reconnectToken)
     {
         if (_starting)
         {
@@ -212,7 +217,8 @@ public static partial class BrowserEntryPoint
         try
         {
             var networkClient = new BomberManBrowserNetworkClient(
-                new Uri(networkUrl, UriKind.Absolute));
+                new Uri(networkUrl, UriKind.Absolute),
+                reconnectToken);
 
             _networkClient = networkClient;
 
