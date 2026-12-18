@@ -78,7 +78,7 @@ public readonly record struct PlayerSnapshot(
     PlayerLifeState LifeState,
     float MovementSpeed,
     int MaxActiveBombs,
-    int BlastRadius);
+    int BlastRadius, bool CanThrowBomb);
 
 public readonly record struct BombSnapshot(
     int OwnerPlayerId,

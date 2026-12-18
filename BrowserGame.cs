@@ -526,11 +526,41 @@ internal sealed class BrowserGame : EngineGame
 
             case 2:
                 {
-                    // Две стрелки, символизирующие скорость.
-                    int distanceFromCenter = Math.Abs(y - 12);
+                    // Корпус бомбы.
+                    int dx = x - 13;
+                    int dy = y - 13;
 
-                    if (x == 7 + distanceFromCenter ||
-                        x == 14 + distanceFromCenter)
+                    if (dx * dx + dy * dy <= 20)
+                    {
+                        SetBonusPixel(
+                            pixels, textureWidth,
+                            textureX, y,
+                            24, 24, 30, 255);
+                    }
+
+                    // Блик.
+                    if (x is 11 or 12 && y is 11 or 12)
+                    {
+                        SetBonusPixel(
+                            pixels, textureWidth,
+                            textureX, y,
+                            210, 210, 220, 255);
+                    }
+
+                    // Фитиль.
+                    if ((x == 15 && y == 8) ||
+                        (x == 16 && y == 7))
+                    {
+                        SetBonusPixel(
+                            pixels, textureWidth,
+                            textureX, y,
+                            255, 215, 90, 255);
+                    }
+
+                    // След движения.
+                    if ((x == 5 && y == 17) ||
+                        (x == 7 && y == 16) ||
+                        (x == 9 && y == 15))
                     {
                         SetBonusPixel(
                             pixels, textureWidth,
@@ -569,7 +599,7 @@ internal sealed class BrowserGame : EngineGame
             {
                 BonusType.BombCapacity => 0,
                 BonusType.BlastRadius => 1,
-                BonusType.MovementSpeed => 2,
+                BonusType.BombThrow => 2,
                 _ => throw new ArgumentOutOfRangeException()
             };
 

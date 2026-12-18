@@ -13,6 +13,7 @@ public sealed class BonusDropSystem : IFixedUpdateSystem
 
     private const int BombWeight = 40;
     private const int BlastRadiusWeight = 40;
+    private const int BombThrowWeight = 20;
 
     private readonly World _world;
     private readonly BoardState _board;
@@ -85,7 +86,7 @@ public sealed class BonusDropSystem : IFixedUpdateSystem
         if (roll < BombWeight + BlastRadiusWeight)
             return BonusType.BlastRadius;
 
-        return BonusType.MovementSpeed;
+        return BonusType.BombThrow;
     }
 
     private void SpawnBonus(

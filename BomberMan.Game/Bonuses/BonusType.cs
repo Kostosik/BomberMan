@@ -2,7 +2,7 @@
 
 public enum BonusType : byte
 {
-    BombCapacity,
-    BlastRadius,
-    MovementSpeed
+    BombCapacity = 0,
+    BlastRadius = 1,
+    BombThrow = 2
 }

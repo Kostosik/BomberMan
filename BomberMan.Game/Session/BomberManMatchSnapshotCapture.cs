@@ -65,7 +65,8 @@ public sealed class BomberManMatchSnapshotCapture
 
             ref readonly var player =
                 ref _world.GetReadOnly<PlayerComponent>(entity);
-
+            ref readonly var abilities =
+    ref _world.GetReadOnly<PlayerBombAbilitiesComponent>(entity);
             ref readonly var transform =
                 ref _world.GetReadOnly<WorldTransform2D>(entity);
 
@@ -91,7 +92,7 @@ public sealed class BomberManMatchSnapshotCapture
                 player.LifeState,
                 movement.Speed.ToFloat(),
                 loadout.MaxActiveBombs,
-                loadout.BlastRadius));
+                loadout.BlastRadius, abilities.CanThrowBomb));
         }
 
         var bombs = new List<BombSnapshot>();

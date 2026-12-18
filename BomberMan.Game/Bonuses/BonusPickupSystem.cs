@@ -15,12 +15,6 @@ public sealed class BonusPickupSystem : IFixedUpdateSystem
     private const int MaximumActiveBombs = 5;
     private const int MaximumBlastRadius = 6;
 
-    private static readonly Fixed32 SpeedIncrease =
-        Fixed32.FromRatio(1, 2);
-
-    private static readonly Fixed32 MaximumMovementSpeed =
-        Fixed32.FromInt(6);
-
     private readonly World _world;
     private readonly MatchState _match;
     private readonly int _boardHeight;
@@ -28,7 +22,7 @@ public sealed class BonusPickupSystem : IFixedUpdateSystem
     private readonly Query<
         PlayerComponent,
         PlayerBombLoadoutComponent,
-        PlayerMovementComponent,
+        PlayerBombAbilitiesComponent,
         WorldTransform2D> _players;
 
     private readonly ReadOnlyQuery<BonusComponent> _bonuses;
@@ -53,7 +47,7 @@ public sealed class BonusPickupSystem : IFixedUpdateSystem
             .Build<
                 PlayerComponent,
                 PlayerBombLoadoutComponent,
-                PlayerMovementComponent,
+                PlayerBombAbilitiesComponent,
                 WorldTransform2D>();
 
         _bonuses = world.QueryBuilder()
@@ -75,7 +69,7 @@ public sealed class BonusPickupSystem : IFixedUpdateSystem
             {
                 ref var player = ref playerItem.First;
                 ref var loadout = ref playerItem.Second;
-                ref var movement = ref playerItem.Third;
+                ref var abilities = ref playerItem.Third;
                 ref var transform = ref playerItem.Fourth;
 
                 if (!player.IsAlive)
@@ -90,12 +84,10 @@ public sealed class BonusPickupSystem : IFixedUpdateSystem
                 }
 
                 if (!TryApplyBonus(
-                    bonus.Type,
-                    ref loadout,
-                    ref movement))
+                        bonus.Type,
+                        ref loadout,
+                        ref abilities))
                 {
-                    // Характеристика уже достигла максимума.
-                    // Бонус остаётся доступным другим игрокам.
                     continue;
                 }
 
@@ -112,7 +104,7 @@ public sealed class BonusPickupSystem : IFixedUpdateSystem
     private static bool TryApplyBonus(
         BonusType type,
         ref PlayerBombLoadoutComponent loadout,
-        ref PlayerMovementComponent movement)
+        ref PlayerBombAbilitiesComponent abilities)
     {
         return type switch
         {
@@ -126,10 +118,8 @@ public sealed class BonusPickupSystem : IFixedUpdateSystem
                     1,
                     MaximumBlastRadius),
 
-            BonusType.MovementSpeed =>
-                movement.TryIncreaseSpeed(
-                    SpeedIncrease,
-                    MaximumMovementSpeed),
+            BonusType.BombThrow =>
+                abilities.TryEnableThrowing(),
 
             _ => throw new ArgumentOutOfRangeException(nameof(type))
         };

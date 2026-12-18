@@ -11,7 +11,7 @@ namespace GameProject.Game.Session;
 public sealed class BomberManMatchSnapshotSerializer
     : IBinarySerializer<BomberManMatchSnapshot>
 {
-    private const byte FormatVersion = 1;
+    private const byte FormatVersion = 2;
     private const int MaximumPlayers = 4;
 
     public void Serialize(
@@ -68,6 +68,7 @@ public sealed class BomberManMatchSnapshotSerializer
             writer.WriteSingle(player.MovementSpeed);
             writer.WriteInt32(player.MaxActiveBombs);
             writer.WriteInt32(player.BlastRadius);
+            writer.WriteBoolean(player.CanThrowBomb);
         }
 
         var bombs = snapshot.Bombs.Span;
@@ -198,7 +199,7 @@ public sealed class BomberManMatchSnapshotSerializer
             float speed = reader.ReadSingle();
             int maxActiveBombs = reader.ReadInt32();
             int blastRadius = reader.ReadInt32();
-
+            bool canThrowBomb = reader.ReadBoolean();
             if (playerId <= 0 ||
                 playerSlot is < 0 or > 3 ||
                 !playerIds.Add(playerId) ||
@@ -222,7 +223,7 @@ public sealed class BomberManMatchSnapshotSerializer
                 lifeState,
                 speed,
                 maxActiveBombs,
-                blastRadius);
+                blastRadius, canThrowBomb);
         }
 
         int bombCount = ReadCount(

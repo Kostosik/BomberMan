@@ -54,6 +54,9 @@ public static class PlayerFactory
             new PlayerBombLoadoutComponent(
                 maxActiveBombs: 1,
                 blastRadius: 1));
+        world.Add(
+            entity,
+            new PlayerBombAbilitiesComponent());
 
         world.Add(
             entity,
