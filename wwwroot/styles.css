@@ -83,3 +83,127 @@ main {
     color: #ffb8bd;
     white-space: pre-wrap;
 }
+
+.workspace {
+    display: flex;
+    min-height: 0;
+    min-width: 0;
+    position: relative;
+}
+
+#lobby-panel {
+    flex: 0 0 260px;
+    min-width: 0;
+    padding: 16px;
+    overflow-y: auto;
+    background: #20242b;
+    border-right: 1px solid #383d46;
+}
+
+.lobby-heading {
+    margin-bottom: 20px;
+    font-size: 18px;
+    font-weight: 600;
+}
+
+.lobby-connection {
+    margin-bottom: 20px;
+    color: #aab3c1;
+    font-size: 13px;
+}
+
+.lobby-meta,
+.lobby-match-status {
+    display: flex;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 14px;
+    color: #aab3c1;
+    font-size: 13px;
+}
+
+    .lobby-meta strong,
+    .lobby-match-status strong {
+        color: #e5e7eb;
+    }
+
+.player-list {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin: 0 0 24px;
+    padding: 0;
+    list-style: none;
+}
+
+.player-slot {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    min-height: 48px;
+    padding: 10px;
+    border: 1px solid #383d46;
+    border-radius: 5px;
+    background: #292e37;
+    font-size: 13px;
+}
+
+    .player-slot.connected {
+        border-left: 3px solid #43b581;
+    }
+
+    .player-slot.disconnected {
+        border-left: 3px solid #d6a34a;
+    }
+
+    .player-slot.empty {
+        color: #737d8c;
+    }
+
+.player-state {
+    font-size: 11px;
+    color: #aab3c1;
+}
+
+#lobby-diagnostic {
+    color: #8993a2;
+    font-size: 12px;
+    line-height: 1.5;
+}
+
+.game-area {
+    flex: 1;
+    min-width: 0;
+    min-height: 0;
+    position: relative;
+}
+
+#game-canvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+    touch-action: none;
+}
+
+@media (max-width: 720px) {
+    body {
+        overflow: auto;
+        grid-template-rows: auto minmax(0, 1fr);
+    }
+
+    .workspace {
+        flex-direction: column;
+    }
+
+    #lobby-panel {
+        flex: none;
+        max-height: 240px;
+        border-right: none;
+        border-bottom: 1px solid #383d46;
+    }
+
+    .game-area {
+        min-height: 50vh;
+    }
+}

@@ -255,6 +255,7 @@ internal static class Program
                         Console.WriteLine(
                             $"Match start requested by PlayerId={requestingPlayerId}. " +
                             $"Roster=[{string.Join(", ", playerIds)}]");
+                        BroadcastLobbyState();
 
                         matchStart.TrySetResult(playerIds);
                     };
@@ -350,7 +351,7 @@ internal static class Program
                 // ----------------------------------------------------
 
                 lobby.ResetAfterMatch();
-
+                BroadcastLobbyState();
                 Console.WriteLine(
                     "Lobby reopened. " +
                     $"Connected players={lobby.ConnectedPlayerCount}/{lobby.MaxPlayers}");

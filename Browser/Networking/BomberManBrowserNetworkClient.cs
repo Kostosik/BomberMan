@@ -14,12 +14,19 @@ internal sealed class BomberManBrowserNetworkClient : IDisposable
 {
     private readonly NetworkSession _session;
     private readonly ConnectionId _connectionId;
-
+    private readonly BomberManLobbySnapshotSerializer
+    _lobbySnapshotSerializer = new();
     private readonly BomberManMatchSnapshotSerializer _snapshotSerializer = new();
 
     private readonly SerializationContext _serializationContext =
         SerializationContext.Default;
+    public string ConnectionStatus { get; private set; } = "Connecting";
 
+    public string? ConnectionFailureReason { get; private set; }
+
+    public BomberManLobbySnapshot? LatestLobbySnapshot { get; private set; }
+
+    private ulong _lastLobbySequence;
     private bool _disposed;
 
     public bool IsConnected { get; private set; }
@@ -132,6 +139,8 @@ internal sealed class BomberManBrowserNetworkClient : IDisposable
             return;
 
         IsConnected = true;
+        ConnectionStatus = "Connected";
+        ConnectionFailureReason = null;
 
         Console.WriteLine("Connected to BomberMan server.");
     }
@@ -142,6 +151,9 @@ internal sealed class BomberManBrowserNetworkClient : IDisposable
             return;
 
         IsConnected = false;
+
+        if (ConnectionFailureReason is null)
+            ConnectionStatus = "Disconnected";
 
         Console.WriteLine("Disconnected from BomberMan server.");
     }
@@ -154,6 +166,8 @@ internal sealed class BomberManBrowserNetworkClient : IDisposable
             return;
 
         IsConnected = false;
+        ConnectionStatus = "Connection failed";
+        ConnectionFailureReason = reason.ToString();
 
         Console.WriteLine(
             $"BomberMan connection failed: {reason}");
@@ -170,6 +184,9 @@ internal sealed class BomberManBrowserNetworkClient : IDisposable
         {
             switch (packet.Id.Value)
             {
+                case BomberManPacketIds.LobbyState:
+                    ReadLobbySnapshot(packet.Payload);
+                    break;
                 case BomberManPacketIds.PlayerAssigned:
                     ReadPlayerAssignment(packet.Payload);
                     break;
@@ -187,6 +204,24 @@ internal sealed class BomberManBrowserNetworkClient : IDisposable
             Console.WriteLine(
                 $"Invalid server packet: {exception.Message}");
         }
+    }
+
+    private void ReadLobbySnapshot(
+    ReadOnlyMemory<byte> payload)
+    {
+        var snapshot = BinarySerializer.Deserialize(
+            payload.Span,
+            _lobbySnapshotSerializer,
+            _serializationContext);
+
+        if (LatestLobbySnapshot is not null &&
+            snapshot.Sequence <= _lastLobbySequence)
+        {
+            return;
+        }
+
+        _lastLobbySequence = snapshot.Sequence;
+        LatestLobbySnapshot = snapshot;
     }
 
     private void ReadExplosionEvent(
@@ -254,7 +289,7 @@ internal sealed class BomberManBrowserNetworkClient : IDisposable
     {
         if (_disposed)
             return;
-
+        ConnectionStatus = "Stopped";
         _disposed = true;
         _pendingExplosionEvents.Clear();
         _session.ConnectionConnected -= OnConnected;

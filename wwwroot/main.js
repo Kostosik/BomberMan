@@ -7,6 +7,23 @@ const errorOutput = document.getElementById("error-output");
 const startMatchButton =
     document.getElementById("start-match-button");
 
+const lobbyConnectionStatus =
+    document.getElementById("lobby-connection-status");
+
+const lobbyPlayerCount =
+    document.getElementById("lobby-player-count");
+
+const lobbyPlayerList =
+    document.getElementById("lobby-player-list");
+
+const lobbyMatchStatus =
+    document.getElementById("lobby-match-status");
+
+const lobbyDiagnostic =
+    document.getElementById("lobby-diagnostic");
+
+let lastLobbyUiUpdate = -Infinity;
+
 let browserEntryPoint = null;
 let runtimePromise = null;
 let arenaTextureLoaded = false;
@@ -16,6 +33,100 @@ let previousTimestamp = null;
 let players34TextureLoaded = false;
 function setStatus(value) {
     statusElement.textContent = value;
+}
+
+function updateLobbyUi() {
+    const state = browserEntryPoint
+        ? JSON.parse(browserEntryPoint.GetLobbyStateJson())
+        : {
+            connectionStatus: "Stopped",
+            connectionFailureReason: null,
+            isConnected: false,
+            localPlayerId: 0,
+            lobby: null
+        };
+
+    const lobby = state.lobby;
+
+    lobbyConnectionStatus.textContent =
+        state.connectionStatus;
+
+    if (state.connectionFailureReason) {
+        lobbyDiagnostic.textContent =
+            `Connection error: ${state.connectionFailureReason}`;
+    }
+    else if (!state.isConnected) {
+        lobbyDiagnostic.textContent =
+            "Waiting for server connection.";
+    }
+    else if (!lobby) {
+        lobbyDiagnostic.textContent =
+            "Connected. Waiting for lobby state.";
+    }
+    else {
+        lobbyDiagnostic.textContent =
+            `Lobby update: ${lobby.sequence}`;
+    }
+
+    const maxPlayers = lobby?.maxPlayers ?? 4;
+    const players = new Map(
+        (lobby?.players ?? [])
+            .map(player => [player.playerId, player]));
+
+    lobbyPlayerList.replaceChildren();
+
+    let connectedCount = 0;
+
+    for (let playerId = 1; playerId <= maxPlayers; playerId++) {
+        const player = players.get(playerId);
+
+        if (player?.isConnected) {
+            connectedCount++;
+        }
+
+        const slot = document.createElement("li");
+
+        const playerName = document.createElement("span");
+        playerName.className = "player-name";
+        playerName.textContent =
+            `Player ${playerId}` +
+            (state.localPlayerId === playerId ? " (You)" : "");
+
+        const playerStatus = document.createElement("span");
+        playerStatus.className = "player-state";
+
+        if (!player) {
+            slot.className = "player-slot empty";
+            playerStatus.textContent = "Empty";
+        }
+        else if (player.isConnected) {
+            slot.className = "player-slot connected";
+            playerStatus.textContent = "Connected";
+        }
+        else {
+            slot.className = "player-slot disconnected";
+            playerStatus.textContent = "Disconnected";
+        }
+
+        slot.append(playerName, playerStatus);
+        lobbyPlayerList.append(slot);
+    }
+
+    lobbyPlayerCount.textContent =
+        `${connectedCount}/${maxPlayers}`;
+
+    lobbyMatchStatus.textContent =
+        !lobby
+            ? "Waiting for server"
+            : lobby.isMatchLocked
+                ? "In progress"
+                : "Waiting for players";
+
+    startMatchButton.disabled =
+        !state.isConnected ||
+        !lobby ||
+        lobby.isMatchLocked ||
+        connectedCount < 2;
 }
 
 function showError(error) {
@@ -155,6 +266,7 @@ function stopGame() {
 
     try {
         browserEntryPoint?.Stop();
+        updateLobbyUi();
     }
     catch (error) {
         showError(error);
@@ -170,6 +282,7 @@ function stopGame() {
 startMatchButton.addEventListener("click", () => {
     try {
         browserEntryPoint.RequestMatchStart();
+        startMatchButton.disabled = true;
         setStatus("Match start requested");
     }
     catch (error) {
@@ -192,9 +305,11 @@ function frame(timestamp) {
     try {
         const keepRunning =
             browserEntryPoint.Frame(deltaSeconds);
-        startMatchButton.disabled =
-            !browserEntryPoint.IsNetworkConnected();
 
+        if (timestamp - lastLobbyUiUpdate >= 250) {
+            updateLobbyUi();
+            lastLobbyUiUpdate = timestamp;
+        }
 
         if (!keepRunning) {
             stopGame();
@@ -234,7 +349,7 @@ async function startGame() {
         await loadPlayers34Texture(browserEntryPoint);
 
         await browserEntryPoint.StartAsync(getNetworkUrl());
-
+        updateLobbyUi();
         previousTimestamp = null;
         running = true;
 

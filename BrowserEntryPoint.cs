@@ -2,9 +2,10 @@ using Engine.Core.Assets;
 using Engine.Graphics.Resources;
 using Engine.Hosting.Browser;
 using Engine.Runtime;
+using GameProject.Browser.Networking;
 using System.Runtime.InteropServices.JavaScript;
 using System.Runtime.Versioning;
-using GameProject.Browser.Networking;
+using System.Text.Json;
 
 
 namespace GameProject.Browser;
@@ -29,6 +30,39 @@ public static partial class BrowserEntryPoint
             height,
             base64Rgba,
             "Arena");
+    }
+
+    [JSExport]
+    public static string GetLobbyStateJson()
+    {
+        var client = _networkClient;
+        var snapshot = client?.LatestLobbySnapshot;
+
+        return JsonSerializer.Serialize(new
+        {
+            connectionStatus = client?.ConnectionStatus ?? "Stopped",
+            connectionFailureReason = client?.ConnectionFailureReason,
+            isConnected = client?.IsConnected ?? false,
+            localPlayerId = client?.PlayerId ?? 0,
+
+            lobby = snapshot is null
+                ? null
+                : new
+                {
+                    sequence = snapshot.Sequence,
+                    maxPlayers = snapshot.MaxPlayers,
+                    isMatchLocked = snapshot.IsMatchLocked,
+
+                    players = snapshot.Players
+                        .ToArray()
+                        .Select(player => new
+                        {
+                            playerId = player.PlayerId,
+                            isConnected = player.IsConnected
+                        })
+                        .ToArray()
+                }
+        });
     }
 
     [JSExport]

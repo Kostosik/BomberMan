@@ -21,8 +21,40 @@
         </div>
     </header>
 
-    <main>
-        <canvas id="game-canvas"></canvas>
+    <main class="workspace">
+        <aside id="lobby-panel">
+            <div class="lobby-heading">
+                Lobby
+            </div>
+
+            <div class="lobby-connection">
+                <span id="lobby-connection-status">
+                    Disconnected
+                </span>
+            </div>
+
+            <div class="lobby-meta">
+                <span>Connected players</span>
+                <strong id="lobby-player-count">0/4</strong>
+            </div>
+
+            <ol id="lobby-player-list" class="player-list"></ol>
+
+            <div class="lobby-match-status">
+                <span>Match</span>
+                <strong id="lobby-match-status">
+                    Waiting for players
+                </strong>
+            </div>
+
+            <p id="lobby-diagnostic">
+                Start the client to connect.
+            </p>
+        </aside>
+
+        <section class="game-area">
+            <canvas id="game-canvas"></canvas>
+        </section>
     </main>
 
     <pre id="error-output" hidden></pre>
