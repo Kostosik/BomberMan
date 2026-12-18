@@ -1,16 +1,28 @@
 ﻿using Engine.Hosting.Server;
 using Engine.Hosting.Server.WebSockets;
+using Engine.Networking.Connections;
+using Engine.Networking.Packets;
 using Engine.Networking.Sessions;
 using Engine.Networking.Transport;
+using GameProject.Game.Board;
+using GameProject.Server.Lobby;
 
 namespace GameProject.Server;
 
 internal static class Program
 {
-    public static async Task Main(string[] args)
+    private static async Task Main(string[] args)
     {
         var transport = new WebSocketTransport();
         using var networkSession = new NetworkSession(transport);
+
+        var boardDefinition = BoardFactory.CreateDefaultDefinition();
+
+        var lobby = new ServerLobby(
+            boardDefinition.SpawnPoints.Length);
+
+        var matchStart = new TaskCompletionSource<int[]>(
+            TaskCreationOptions.RunContinuationsAsynchronously);
 
         var builder = WebApplication.CreateBuilder(args);
 
@@ -31,41 +43,165 @@ internal static class Program
 
         networkSession.ConnectionAccepted += connection =>
         {
+            if (!lobby.TryJoin(
+                    connection.Id,
+                    out int playerId))
+            {
+                Console.WriteLine(
+                    $"Lobby full or locked. Rejecting {connection.Id}");
+
+                networkSession.Disconnect(connection.Id);
+                return;
+            }
+
             Console.WriteLine(
-                $"Client connected: {connection.Id}");
+                $"Player joined: PlayerId={playerId}, " +
+                $"ConnectionId={connection.Id}, " +
+                $"Players={lobby.PlayerCount}/{lobby.MaxPlayers}");
         };
 
         networkSession.ConnectionDisconnected += connection =>
         {
-            Console.WriteLine(
-                $"Client disconnected: {connection.Id}");
+            if (lobby.TryLeave(
+                    connection.Id,
+                    out int playerId))
+            {
+                Console.WriteLine(
+                    $"Player left: PlayerId={playerId}, " +
+                    $"ConnectionId={connection.Id}, " +
+                    $"Connected={lobby.ConnectedPlayerCount}/{lobby.MaxPlayers}");
+            }
         };
 
-        networkSession.PacketReceived += (connection, packet) =>
-        {
-            Console.WriteLine(
-                $"Packet received: Id={packet.Id}, " +
-                $"Size={packet.Payload.Length}, " +
-                $"Connection={connection}");
-        };
+        Action<ConnectionId, NetworkPacket> lobbyPacketHandler =
+            (connection, packet) =>
+            {
+            if (packet.Id.Value != LobbyPacketIds.StartMatch)
+            {
+                Console.WriteLine(
+                    $"Unknown lobby packet: Id={packet.Id.Value}");
 
+                return;
+            }
+
+            if (!packet.Payload.IsEmpty)
+            {
+                Console.WriteLine(
+                    "StartMatch packet must have an empty payload.");
+
+                return;
+            }
+
+            if (!lobby.TryGetPlayerId(
+                    connection,
+                    out int requestingPlayerId))
+            {
+                Console.WriteLine(
+                    $"StartMatch rejected: unassigned connection {connection}");
+
+                return;
+            }
+
+            if (!lobby.TryLockRoster(out int[] playerIds))
+            {
+                Console.WriteLine(
+                    $"StartMatch rejected: not enough players or lobby already locked. " +
+                    $"Players={lobby.PlayerCount}/{lobby.MaxPlayers}");
+
+                return;
+            }
+
+            Console.WriteLine(
+                $"Match start requested by PlayerId={requestingPlayerId}. " +
+                $"Roster=[{string.Join(", ", playerIds)}]");
+
+            matchStart.TrySetResult(playerIds);
+        };
+        networkSession.PacketReceived += lobbyPacketHandler;
         networkSession.Start();
-
-        Console.WriteLine("Starting BomberMan server...");
 
         await app.StartAsync();
 
+        Console.WriteLine("BomberMan lobby is waiting for players.");
+        Console.WriteLine("WebSocket endpoint: ws://localhost:8080/network");
+
+        // Пока матч не начался, NetworkSession обслуживается
+        // отдельным сетевым циклом.
+        using var lobbyPumpCancellation =
+            CancellationTokenSource.CreateLinkedTokenSource(
+                app.Lifetime.ApplicationStopping);
+
+        var lobbyPump = RunLobbyNetworkPumpAsync(
+            networkSession,
+            lobbyPumpCancellation.Token);
+
         try
         {
+            // Ждём либо запрос начала матча, либо остановку сервера.
+            var completed = await Task.WhenAny(
+                matchStart.Task,
+                lobbyPump);
+
+            if (completed == lobbyPump)
+            {
+                await lobbyPump;
+                return;
+            }
+
+            var playerIds = await matchStart.Task;
+
+            // Останавливаем Lobby network pump.
+            // Он должен завершиться до передачи NetworkSession игровому циклу.
+            lobbyPumpCancellation.Cancel();
+            await lobbyPump;
+
+            networkSession.PacketReceived -= lobbyPacketHandler;
+
+            Console.WriteLine(
+                $"Lobby locked. Starting match with {playerIds.Length} players.");
+
             await DedicatedServerHost.RunAsync(
                 runtime => new BomberManServerGame(
                     runtime,
-                    networkSession),
+                    networkSession,
+                    playerIds,
+                    lobby),
                 cancellationToken: app.Lifetime.ApplicationStopping);
         }
         finally
         {
-            await app.StopAsync();
+            lobbyPumpCancellation.Cancel();
+
+            try
+            {
+                await lobbyPump;
+            }
+            finally
+            {
+                await app.StopAsync();
+            }
+        }
+    }
+
+    private static async Task RunLobbyNetworkPumpAsync(
+        NetworkSession networkSession,
+        CancellationToken cancellationToken)
+    {
+        using var timer = new PeriodicTimer(
+            TimeSpan.FromMilliseconds(5));
+
+        try
+        {
+            while (await timer.WaitForNextTickAsync(
+                       cancellationToken))
+            {
+                networkSession.Update();
+            }
+        }
+        catch (OperationCanceledException)
+            when (cancellationToken.IsCancellationRequested)
+        {
+            // Нормальная остановка Lobby network pump.
         }
     }
 }

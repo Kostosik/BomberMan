@@ -15,7 +15,12 @@
 		<Reference Include="Engine.Core">
 			<HintPath>..\Engine\Engine.Core.dll</HintPath>
 		</Reference>
-
+		<Reference Include="Engine.Ecs">
+			<HintPath>..\Engine\Engine.Ecs.dll</HintPath>
+		</Reference>
+		<Reference Include="Engine.Simulations">
+			<HintPath>..\Engine\Engine.Simulations.dll</HintPath>
+		</Reference>
 		<Reference Include="Engine.Content">
 			<HintPath>..\Engine\Engine.Content.dll</HintPath>
 		</Reference>
