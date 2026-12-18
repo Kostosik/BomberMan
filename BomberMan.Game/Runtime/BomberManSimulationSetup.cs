@@ -10,6 +10,7 @@ using GameProject.Game.Explosions;
 using GameProject.Game.Match;
 using GameProject.Game.Players;
 using GameProject.Game.Session;
+using GameProject.Game.Bonuses;
 
 namespace GameProject.Game.Runtime;
 
@@ -21,7 +22,7 @@ public sealed class BomberManSimulationSetup : IDisposable
     private bool _disposed;
 
     public GameSession Session { get; }
-
+    public ExplosionBatchResult ExplosionResult { get; }
     public BomberManSimulationSetup(
         World world,
         Simulation simulation,
@@ -60,7 +61,12 @@ public sealed class BomberManSimulationSetup : IDisposable
                     world,
                     Session.Match)));
 
-        var explosionResult = new ExplosionBatchResult();
+        ExplosionResult = new ExplosionBatchResult();
+
+        var bonusRandom = new BonusDropRandomState(
+            unchecked((ulong)Random.Shared.NextInt64()));
+
+        simulation.RegisterDeterministicState(bonusRandom);
 
         scheduler.Add(
             new PlayerMovementSystem(
@@ -92,7 +98,7 @@ public sealed class BomberManSimulationSetup : IDisposable
             new ExplosionSystem(
                 world,
                 Session.Board,
-                explosionResult,
+                ExplosionResult,
                 Session.Match),
             SystemPhase.FixedUpdate)
             .After<BombPlacementSystem>();
@@ -101,24 +107,43 @@ public sealed class BomberManSimulationSetup : IDisposable
             new DamageSystem(
                 world,
                 Session.Board.Height,
-                explosionResult),
+                ExplosionResult),
             SystemPhase.FixedUpdate)
             .After<ExplosionSystem>();
 
         scheduler.Add(
+            new BonusDropSystem(
+                world,
+                Session.Board,
+                ExplosionResult,
+                bonusRandom),
+            SystemPhase.FixedUpdate)
+            .After<DamageSystem>()
+            .Before<BlockDestructionSystem>();
+
+        scheduler.Add(
             new BlockDestructionSystem(
                 Session.Board,
-                explosionResult,
+                ExplosionResult,
                 boardPhysics),
             SystemPhase.FixedUpdate)
             .After<DamageSystem>();
 
         scheduler.Add(
+            new BonusPickupSystem(
+                world,
+                Session.Match,
+                Session.Board.Height),
+            SystemPhase.FixedUpdate)
+            .After<BlockDestructionSystem>()
+            .Before<BombRemovalSystem>();
+
+        scheduler.Add(
             new BombRemovalSystem(
                 world,
-                explosionResult),
+                ExplosionResult),
             SystemPhase.FixedUpdate)
-            .After<BlockDestructionSystem>();
+            .After<BonusPickupSystem>();
 
         scheduler.Add(
             new MatchSystem(

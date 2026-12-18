@@ -114,6 +114,17 @@ internal sealed class BrowserGame : EngineGame
 
         _session = _simulationSetup.Session;
 
+        Runtime.Scheduler.Add(
+            new ExplosionVisualCaptureSystem(
+                Runtime.EcsWorld,
+                _session.Board,
+                _simulationSetup.ExplosionResult,
+                _explosionVisualState,
+                TileSize),
+            SystemPhase.FixedUpdate)
+            .After<ExplosionSystem>()
+            .Before<DamageSystem>();
+
         var playerBindings = new[]
         {
         (PlayerId: 1, Up: "Keyboard.W", Down: "Keyboard.S",
@@ -145,6 +156,9 @@ internal sealed class BrowserGame : EngineGame
 
         _bombs = Runtime.EcsWorld.QueryBuilder()
             .BuildReadOnly<BombComponent>();
+
+        _bonuses = Runtime.EcsWorld.QueryBuilder()
+            .BuildReadOnly<BonusComponent>();
     }
 
     protected override void OnInitialize()
