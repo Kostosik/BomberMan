@@ -4,6 +4,7 @@ using Engine.ECS;
 using Engine.ECS.Components;
 using Engine.ECS.Entities;
 using Engine.ECS.Queries;
+using GameProject.Game.Board;
 using GameProject.Game.Bombs;
 using GameProject.Game.Match;
 using GameProject.Game.Players;
@@ -28,6 +29,9 @@ public sealed class BonusPickupSystem : IFixedUpdateSystem
     private readonly ReadOnlyQuery<BonusComponent> _bonuses;
 
     private readonly List<EntityId> _collectedBonuses = new();
+    private readonly List<BonusCandidate> _availableBonuses = new();
+
+    private readonly HashSet<EntityId> _collectedBonusSet = new();
 
     public BonusPickupSystem(
         World world,
@@ -60,29 +64,63 @@ public sealed class BonusPickupSystem : IFixedUpdateSystem
             return;
 
         _collectedBonuses.Clear();
+        _collectedBonusSet.Clear();
+        _availableBonuses.Clear();
 
+        // Сначала делаем стабильный снимок доступных бонусов.
+        // Не выполняем вложенные обходы ECS-запросов.
         foreach (var bonusItem in _bonuses)
         {
             ref readonly var bonus = ref bonusItem.Component;
 
-            foreach (var playerItem in _players)
-            {
-                ref var player = ref playerItem.First;
-                ref var loadout = ref playerItem.Second;
-                ref var abilities = ref playerItem.Third;
-                ref var transform = ref playerItem.Fourth;
+            _availableBonuses.Add(new BonusCandidate(
+                bonusItem.Entity,
+                bonus.Type,
+                bonus.Cell));
+        }
 
-                if (!player.IsAlive)
+        _availableBonuses.Sort(static (left, right) =>
+        {
+            int comparison = left.Cell.Y.CompareTo(right.Cell.Y);
+
+            if (comparison != 0)
+                return comparison;
+
+            comparison = left.Cell.X.CompareTo(right.Cell.X);
+
+            if (comparison != 0)
+                return comparison;
+
+            return left.Type.CompareTo(right.Type);
+        });
+
+        // Каждый игрок проверяется один раз.
+        foreach (var playerItem in _players)
+        {
+            ref var player = ref playerItem.First;
+            ref var loadout = ref playerItem.Second;
+            ref var abilities = ref playerItem.Third;
+            ref var transform = ref playerItem.Fourth;
+
+            if (!player.IsAlive)
+                continue;
+
+            foreach (var bonus in _availableBonuses)
+            {
+                // Другой игрок уже забрал этот бонус.
+                if (_collectedBonusSet.Contains(bonus.Entity))
                     continue;
 
                 if (!PlayerCollisionShape.OverlapsCell(
-                    transform.Position,
-                    bonus.Cell,
-                    _boardHeight))
+                        transform.Position,
+                        bonus.Cell,
+                        _boardHeight))
                 {
                     continue;
                 }
 
+                // Если игрок уже имеет этот бонус или достиг лимита,
+                // он не забирает предмет. Проверку продолжит другой игрок.
                 if (!TryApplyBonus(
                         bonus.Type,
                         ref loadout,
@@ -91,12 +129,12 @@ public sealed class BonusPickupSystem : IFixedUpdateSystem
                     continue;
                 }
 
-                _collectedBonuses.Add(bonusItem.Entity);
-                break;
+                _collectedBonusSet.Add(bonus.Entity);
+                _collectedBonuses.Add(bonus.Entity);
             }
         }
 
-        // Структурные изменения ECS выполняем после обхода запросов.
+        // Удаляем сущности только после завершения обхода ECS.
         foreach (var entity in _collectedBonuses)
             _world.DestroyEntity(entity);
     }
@@ -124,4 +162,9 @@ public sealed class BonusPickupSystem : IFixedUpdateSystem
             _ => throw new ArgumentOutOfRangeException(nameof(type))
         };
     }
+
+    private readonly record struct BonusCandidate(
+    EntityId Entity,
+    BonusType Type,
+    BoardCoordinate Cell);
 }

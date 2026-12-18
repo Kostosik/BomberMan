@@ -176,4 +176,9 @@ internal sealed class ServerLobby
                 _connectionsByPlayerId.ContainsKey(playerId)))
             .ToArray();
     }
+
+    public bool IsPlayerConnected(int playerId)
+    {
+        return _connectionsByPlayerId.ContainsKey(playerId);
+    }
 }

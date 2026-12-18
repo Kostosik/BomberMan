@@ -1,4 +1,5 @@
-﻿using Engine.Core.Systems;
+﻿using Engine.Core.Math;
+using Engine.Core.Systems;
 using Engine.Core.Time;
 using Engine.ECS;
 using Engine.Networking.Sessions;
@@ -60,7 +61,14 @@ MatchReplicationSequence replicationSequence)
             Runtime.Simulation,
             Runtime.Scheduler,
             _playerIds);
-
+        Runtime.Scheduler.Add(
+            new DisconnectedPlayerTimeoutSystem(
+                Runtime.EcsWorld,
+                _simulationSetup.Session.Match,
+                _lobby,
+                Fixed32.FromInt(10)),
+            SystemPhase.FixedUpdate)
+            .Before<MatchSystem>();
         var snapshotCapture = new BomberManMatchSnapshotCapture(
     Runtime.EcsWorld);
 

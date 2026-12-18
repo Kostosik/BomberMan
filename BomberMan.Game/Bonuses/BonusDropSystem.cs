@@ -9,7 +9,7 @@ namespace GameProject.Game.Bonuses;
 
 public sealed class BonusDropSystem : IFixedUpdateSystem
 {
-    private const int DropChancePercent = 45;
+    private const int DropChancePercent = 40;
 
     private const int BombWeight = 40;
     private const int BlastRadiusWeight = 40;

@@ -189,9 +189,7 @@ internal static class Program
                 lobby.ConnectedPlayerCount == 0)
             {
                 Console.WriteLine(
-                    "All match players disconnected. Stopping current match.");
-
-                activeMatchCancellation?.Cancel();
+                    "All match players disconnected. Waiting for reconnect grace period.");
             }
         };
 

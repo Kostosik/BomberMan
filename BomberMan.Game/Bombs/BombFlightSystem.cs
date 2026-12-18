@@ -73,16 +73,11 @@ public sealed class BombFlightSystem : IFixedUpdateSystem
             if (!flight.IsComplete)
                 continue;
 
-            // Повторно проверяем траекторию перед приземлением.
-            // За время полёта на пути могла появиться другая бомба.
-            if (!BombThrowTrajectory.TryFindLandingCell(
-                    _world,
-                    _board,
-                    flight.LaunchCell,
-                    flight.Direction,
-                    flight.MaxDistance,
-                    item.Entity,
-                    out var landingCell))
+            // Целевая клетка фиксируется в момент броска.
+            // Бомба резервирует её через BombComponent.Cell.
+            var landingCell = flight.TargetCell;
+
+            if (!CanLandAt(landingCell, item.Entity))
             {
                 _failed.Add(item.Entity);
                 continue;
@@ -110,6 +105,29 @@ public sealed class BombFlightSystem : IFixedUpdateSystem
 
         foreach (var entity in _failed)
             _world.DestroyEntity(entity);
+    }
+
+    private bool CanLandAt(
+    BoardCoordinate cell,
+    EntityId flyingBomb)
+    {
+        if (!_board.Contains(cell))
+            return false;
+
+        if (_board.GetCell(cell) != BoardCellType.Empty)
+            return false;
+
+        // Не допускаем приземление поверх другой бомбы.
+        foreach (var item in _world.QueryReadOnly<BombComponent>())
+        {
+            if (item.Entity == flyingBomb)
+                continue;
+
+            if (item.Component.Cell == cell)
+                return false;
+        }
+
+        return true;
     }
 
     private FixedVector2 ToWorldPosition(BoardCoordinate cell)
