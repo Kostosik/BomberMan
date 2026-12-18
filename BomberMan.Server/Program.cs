@@ -33,12 +33,17 @@ internal static class Program
             ?? "http://127.0.0.1:8080");
 
         await using var app = builder.Build();
-
+        app.UseDefaultFiles();
+        app.UseStaticFiles();
         app.UseWebSocketTransport(
             "/network",
             transport,
             options =>
             {
+                options.AllowedOrigins.Add("http://localhost:8080");
+                options.AllowedOrigins.Add("http://127.0.0.1:8080");
+
+                // Оставляем поддержку существующего dev-режима через serve.ps1.
                 options.AllowedOrigins.Add("http://localhost:8090");
                 options.AllowedOrigins.Add("http://127.0.0.1:8090");
             });
